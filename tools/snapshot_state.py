@@ -58,6 +58,10 @@ def copy_state(target: Path) -> dict:
         copy.execute("PRAGMA journal_mode=DELETE")
         copy.close()
         source.close()
+    # Klucz pseudonimów celowo zostaje tylko w state/.
+    for path in sorted((ROOT / "state" / "decisions").glob("decyzje-*.jsonl")):
+        (target / "decisions").mkdir(exist_ok=True)
+        shutil.copy2(path, target / "decisions" / path.name)
     finished = time.time()
     if BRAIN.stat().st_mtime != saved_at:
         raise SystemExit("Stan zapisał się w trakcie kopiowania. Uruchom jeszcze raz.")

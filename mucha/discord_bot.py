@@ -43,6 +43,7 @@ from .brain import FlyBrain
 from .config import Config
 from .connectome import Connectome
 from .console_ui import ConsoleBrainUI
+from .decision_log import DecisionLog, run_info
 from .episodic import VoiceEpisodicMemory
 from .language import OnlineLanguage
 from .web_ui import WebDashboard
@@ -145,6 +146,17 @@ class MuchaClient(discord.Client):
         self.cfg = cfg
         self.connectome = Connectome.load(cfg.brain.connectome_dir)
         self.brain = FlyBrain(self.connectome, cfg.brain)
+        self.decisions: DecisionLog | None = None
+        if cfg.behavior.decision_log_enabled:
+            self.decisions = DecisionLog(
+                Path(cfg.brain.state_file).parent / "decisions"
+            )
+            self.decisions.attach(self.brain)
+            self.decisions.start(
+                info=run_info(),
+                backend=self.brain.device_name,
+                neurons=int(self.connectome.matrix.shape[0]),
+            )
         self.language = OnlineLanguage(
             cfg.language.database,
             cfg.language.min_chars_before_speaking,
@@ -3536,10 +3548,24 @@ class MuchaClient(discord.Client):
                 action, f"social-aversion:{user_id}", magnitude, width=224
             )
 
-    @staticmethod
-    def _speech_wins(scores: dict[str, float], threshold: float) -> bool:
+    def _speech_wins(
+        self, scores: dict[str, float], threshold: float, source: str
+    ) -> bool:
         """Speaking has to beat staying quiet inside the network."""
-        return scores["speak"] >= threshold and scores["speak"] > scores["stay"]
+        wins = scores["speak"] >= threshold and scores["speak"] > scores["stay"]
+        self._log_decision(
+            "speech",
+            "speak" if wins else "stay",
+            source=source,
+            speak=scores["speak"],
+            stay=scores["stay"],
+            threshold=threshold,
+        )
+        return wins
+
+    def _log_decision(self, kind: str, chosen, **data) -> None:
+        if self.decisions is not None:
+            self.decisions.record(kind, chosen, **data)
 
     async def _still_wants_to_speak(self, guild, threshold: float) -> bool:
         """Dislike of the last speaker inhibits speech inside the network."""
@@ -3553,7 +3579,9 @@ class MuchaClient(discord.Client):
         async with self._brain_lock:
             self._inject_social_aversion(author, self._user_affinity(author))
             self.brain.step(self.cfg.brain.steps_per_event)
-            return self._speech_wins(self.brain.action_scores(), threshold)
+            return self._speech_wins(
+                self.brain.action_scores(), threshold, "disliked-author"
+            )
 
     async def _choose_guild(self, guilds: list, purpose: str):
         """Let the connectome pick a server when several are available."""
@@ -3655,6 +3683,8 @@ class MuchaClient(discord.Client):
             self.console_ui.stop()
             self.brain.save()
             self.language.close()
+            if self.decisions is not None:
+                self.decisions.close()
         finally:
             await super().close()
 
@@ -3744,10 +3774,16 @@ class MuchaClient(discord.Client):
             "cooldown_remaining": react_cooldown,
             "guild_id": message.guild.id,
         }
-        if (
-            scores["react"] >= self.cfg.behavior.reaction_threshold
-            and react_cooldown <= 0.0
-        ):
+        wants_react = scores["react"] >= self.cfg.behavior.reaction_threshold
+        self._log_decision(
+            "reaction",
+            wants_react,
+            stimuli=False,
+            react=scores["react"],
+            threshold=self.cfg.behavior.reaction_threshold,
+            cooldown=react_cooldown,
+        )
+        if wants_react and react_cooldown <= 0.0:
             candidates, pool_total = self._reaction_candidates(message.guild)
             async with self._brain_lock:
                 emoji_scores = self.brain.option_scores(
@@ -3758,6 +3794,14 @@ class MuchaClient(discord.Client):
                     for i in (-emoji_scores).argsort(kind="stable")[:10]
                 ]
                 learning_trace = self.brain.capture_learning_trace()
+            self._log_decision(
+                "emoji",
+                # Custom emoji names may name people, so only their id is kept.
+                re.sub(r"<a?:\w+:(\d+)>", r"custom:\1", ranked[0][0]) if ranked else None,
+                stimuli=False,
+                offered=len(candidates),
+                top_scores=[score for *_, score in ranked],
+            )
 
             self._reaction_debug["pool_total"] = pool_total
             self._reaction_debug["candidates_evaluated"] = len(candidates)
@@ -3817,7 +3861,9 @@ class MuchaClient(discord.Client):
         if (
             not blocked_text
             and self.language.ready()
-            and self._speech_wins(scores, self.cfg.behavior.speak_threshold)
+            and self._speech_wins(
+                scores, self.cfg.behavior.speak_threshold, "message"
+            )
             and now - last >= self.cfg.language.reply_cooldown_seconds
         ):
             await self._send_learned(
@@ -4080,6 +4126,17 @@ class MuchaClient(discord.Client):
             )
 
     async def on_voice_state_update(self, member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
+        if (
+            self.user
+            and member.id == self.user.id
+            and getattr(before.channel, "id", None) != getattr(after.channel, "id", None)
+        ):
+            self._log_decision(
+                "voice_result",
+                f"channel:{after.channel.id}" if after.channel else None,
+                stimuli=False,
+                humans=sum(not m.bot for m in after.channel.members) if after.channel else 0,
+            )
         if self.paused:
             return
         if self.user and member.id == self.user.id:
@@ -4335,7 +4392,9 @@ class MuchaClient(discord.Client):
         if not self.cfg.language.spontaneous_text or not self.language.ready():
             return
         if not self._speech_wins(
-            scores, max(self.cfg.behavior.speak_threshold + 0.08, 0.80)
+            scores,
+            max(self.cfg.behavior.speak_threshold + 0.08, 0.80),
+            "spontaneous",
         ):
             return
         available = {}
@@ -5754,7 +5813,9 @@ class MuchaClient(discord.Client):
                 self._inject_social_aversion(user_id, affinity)
             self.brain.step(4 if disliked else 1)
             scores = self.brain.action_scores()
-            if not self._speech_wins(scores, self.cfg.behavior.speak_threshold):
+            if not self._speech_wins(
+                scores, self.cfg.behavior.speak_threshold, "tts"
+            ):
                 return
 
             text_out, trigrams = self.language.generate(

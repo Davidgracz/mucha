@@ -183,6 +183,7 @@ class BehaviorConfig:
     reaction_cooldown_seconds: int = 20
     reaction_candidate_sample: int = 64
     save_every_seconds: int = 45
+    decision_log_enabled: bool = False
     social_learning_enabled: bool = True
     neural_social_memory_enabled: bool = True
     neural_affinity_weight: float = 0.70

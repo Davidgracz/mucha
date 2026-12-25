@@ -171,6 +171,8 @@ reaction_threshold = 0.62
 reaction_cooldown_seconds = 1
 reaction_candidate_sample = 64
 save_every_seconds = 45
+# Dziennik decyzji do badań: state/decisions, bez treści wiadomości i nazw osób.
+decision_log_enabled = true
 social_learning_enabled = true
 neural_social_memory_enabled = true
 neural_affinity_weight = 0.70

@@ -4,14 +4,17 @@ from lib import *
 OUT = pathlib.Path(os.environ["MC_OUT"]); MIN = float(os.environ.get("MC_MIN", 90)); TAPES = json.loads(os.environ.get("MC_TAPES", "[0, 1, 2]"))
 METHODS = ("inject inject_text inject_voice_snapshot inject_voice_reward_opportunity inject_action_guided_sensory "
            "inject_voice_decision_context activate_user_memory reinforce_user_memory step reward capture_learning_trace "
-           "voice_action_decision channel_affinity action_scores mark_language_output").split()
+           "voice_action_decision channel_affinity action_scores mark_language_output "
+           "choose_option choose_token rare_burst advance_language_word").split()  # ostatnie cztery są tylko w nowej wersji
+def pick(r): return dict(target=r[0], scores=r[1])
 def row(d, k): return dict(connected=k["connected"], action=d["action"], cand=d["candidates"], tie=d["tie_break"], scores={a: d["scores"][a] for a in ("stay", "voice_move", "voice_leave", "voice_join")})
 
 def tap(b, noise, tape=None, log=None):
     """Zapisuje wywołania mózgu; szum zależy tylko od numeru wywołania, więc warianty są sparowane."""
     st = dict(depth=0, n=0); traces = {}; keep = []
     for name in METHODS:
-        f = getattr(b, name)
+        f = getattr(b, name, None)
+        if f is None: continue
         def w(*a, _f=f, _n=name, **k):
             if st["depth"]: return _f(*a, **k)
             i = st["n"]; st["n"] += 1; np.random.seed((noise * 1_000_003 + i) % 2**32)
@@ -24,6 +27,7 @@ def tap(b, noise, tape=None, log=None):
             finally: st["depth"] = 0
             if _n == "capture_learning_trace": traces[id(r)] = i; keep.append(r)
             if _n == "voice_action_decision" and log is not None: log.append(row(r, k))
+            if _n == "choose_option" and log is not None: log.append(pick(r))
             return r
         setattr(b, name, w)
 
@@ -43,6 +47,7 @@ def replay(variant, wseed, noise):
             r = getattr(b, n)(*[un(v) for v in a], **{x: un(v) for x, v in k.items()})
             if n == "capture_learning_trace": tr[i] = r
             if n == "voice_action_decision": log.append(row(r, k))
+            if n == "choose_option": log.append(pick(r))
         res[s] = log
     json.dump(res, open(OUT / f"replay_{variant}_{wseed}_{noise}.json", "w")); print("replay", variant, wseed, noise, [len(v) for v in res.values()])
 

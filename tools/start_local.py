@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import msvcrt
+import os
 import platform
 import signal
 import socket
@@ -94,7 +95,8 @@ def main() -> int:
             log.write(line + "\n")
             print(line, flush=True)
 
-        for line in header(started):
+        info = header(started)
+        for line in info:
             emit(line)
         print(f"\nLog: {log_path}\nZatrzymanie: Ctrl+C w tym oknie\n", flush=True)
 
@@ -103,6 +105,7 @@ def main() -> int:
         bot = subprocess.Popen(
             [sys.executable, "-X", "utf8", "-u", "bot.py"],
             cwd=ROOT,
+            env={**os.environ, "MUCHA_RUN_INFO": "\n".join(x[2:] for x in info)},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
