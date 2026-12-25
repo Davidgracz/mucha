@@ -38,6 +38,7 @@ try:
 except ImportError:
     WhisperModel = None
 
+from . import discord_voice_fix
 from .brain import FlyBrain
 from .config import Config
 from .connectome import Connectome
@@ -47,6 +48,8 @@ from .language import OnlineLanguage
 from .web_ui import WebDashboard
 
 log = logging.getLogger("mucha")
+
+discord_voice_fix.apply()
 
 POSITIVE = {"👍", "❤️", "❤", "😂", "🤣", "🔥", "🪰", "💚", "👏"}
 NEGATIVE = {"👎", "😡", "🤮", "💩", "😒"}
@@ -174,6 +177,8 @@ class MuchaClient(discord.Client):
         self._language_start_diag = self.language.diagnostics()
         self._stt_transcripts_since_start = 0
         self.random = random.Random(cfg.brain.seed + 1)
+        self._rare_audio_tick = -1
+        self._rare_audio_checked = time.monotonic()
         episodic_path = Path(
             cfg.voice.episodic_database
             or "state/voice_episodes.sqlite3"
@@ -2792,11 +2797,8 @@ class MuchaClient(discord.Client):
             0.0,
             float(self.cfg.voice.chaser_escape_delay_min_seconds),
         )
-        delay_max = max(
-            delay_min,
-            float(self.cfg.voice.chaser_escape_delay_max_seconds),
-        )
-        await asyncio.sleep(self.random.uniform(delay_min, delay_max))
+        # Only the fixed motor latency; when she runs is up to the network.
+        await asyncio.sleep(delay_min)
 
         first_escape = True
         predator_missing_since: float | None = None
@@ -2970,22 +2972,30 @@ class MuchaClient(discord.Client):
                     )
                 return
 
+            # The threat reaches both escape routes with equal strength. The
+            # network decides whether to run, leave voice or freeze.
+            threat = float(self.cfg.voice.chaser_threat_magnitude)
             async with self._brain_lock:
-                affinities = {
-                    ch.id: self.brain.channel_affinity(guild.id, ch.id)
-                    for ch, _ in candidates
-                }
-
-            target, _ = self._choose_voice_target(
-                guild,
-                candidates,
-                affinities,
-                now,
-                current_id=current.id,
-            )
+                for action in ("voice_move", "voice_leave"):
+                    self.brain.inject_action_guided_sensory(
+                        action, f"predator:{predator_id}", threat, width=224
+                    )
+                self.brain.step(4)
+                reaction = self.brain.voice_action_decision(connected=True)
+            if reaction["action"] == "stay":
+                await asyncio.sleep(0.10)
+                continue
+            if reaction["action"] == "voice_leave":
+                target = None
+            else:
+                target, _ = await self._choose_voice_target(
+                    guild,
+                    candidates,
+                    now,
+                    current_id=current.id,
+                )
             if target is None:
-                # A filtered target list can still fail selection. Treat it as
-                # a trap instead of freezing on the chaser's channel.
+                # The network chose to leave voice, or found no target.
                 old_name = current.name
                 try:
                     self._stop_voice_playback(vc)
@@ -2993,21 +3003,21 @@ class MuchaClient(discord.Client):
                     self.voice_arrived[guild.id] = now
                     self._set_audio_disconnected(
                         guild,
-                        reason="chaser_target_selection_failed",
+                        reason="chaser_neural_leave",
                     )
                     self._last_brain_event = (
-                        f"CHASER • brak celu • opuszcza {old_name}"
+                        f"CHASER • sieć wybrała wyjście • opuszcza {old_name}"
                     )
                     self._last_brain_action = (
                         "PANIC ESCAPE → DISCONNECT"
                     )
                     self._record_action(
                         "chaser_disconnect_escape",
-                        f"← {old_name} • selector bez celu",
+                        f"← {old_name} • sieć wybrała wyjście",
                         guild,
                     )
                     log.info(
-                        "CHASER DISCONNECT guild=%s predator=%s from=%s reason=no_target",
+                        "CHASER DISCONNECT guild=%s predator=%s from=%s reason=neural_leave",
                         guild.id,
                         predator_id,
                         old_name,
@@ -3298,7 +3308,6 @@ class MuchaClient(discord.Client):
         if (
             homeostasis
             and self.cfg.voice.exploration_drive_enabled
-            and connected
             and alternatives > 0
         ):
             start = max(
@@ -3309,9 +3318,11 @@ class MuchaClient(discord.Client):
                 1.0,
                 float(self.cfg.voice.exploration_drive_ramp_seconds),
             )
+            # Curiosity also grows outside voice, even when nobody is there.
+            unchanged = scene_age if connected else float(outside_seconds)
             exploration = max(
                 0.0,
-                min(1.0, (scene_age - start) / ramp),
+                min(1.0, (unchanged - start) / ramp),
             )
 
         suppression = (
@@ -3472,96 +3483,104 @@ class MuchaClient(discord.Client):
         )
         return score, age, novelty, recent
 
-    def _choose_voice_target(
+    async def _choose_voice_target(
         self,
         guild: discord.Guild,
         candidates: list[tuple[discord.VoiceChannel, list[discord.Member]]],
-        affinities: dict[int, float],
         now: float,
         current_id: int | None = None,
-        preferred_channel_id: int | None = None,
+        opportunity: dict | None = None,
     ) -> tuple[discord.VoiceChannel | None, dict[int, dict]]:
-        scored: list[tuple[discord.VoiceChannel, float]] = []
-        debug_scores: dict[int, dict] = {}
+        """Let the connectome pick a channel.
 
-        for ch, _ in candidates:
+        Each channel is a stimulus: the longer since the last visit and the
+        more people inside, the stronger. The network decides which one wins.
+        """
+        options: dict[str, discord.VoiceChannel] = {}
+        cues: dict[str, float] = {}
+        debug_scores: dict[int, dict] = {}
+        for ch, humans in candidates:
             if current_id is not None and ch.id == current_id:
                 continue
-            affinity = float(affinities.get(ch.id, 0.5))
-            score, age, novelty, recent = self._voice_exploration_score(
-                guild.id,
-                ch.id,
-                affinity,
-                now,
+            _, age, novelty, recent = self._voice_exploration_score(
+                guild.id, ch.id, 0.5, now
             )
-            scored.append((ch, score))
+            cue = 0.4 * novelty + 0.05 * min(4, len(humans))
+            if opportunity is not None and int(
+                opportunity["channel_id"]
+            ) == int(ch.id):
+                cue += 0.25 * float(opportunity["strength"])
+            key = f"voice-affinity:{guild.id}:{ch.id}"
+            options[key] = ch
+            cues[key] = cue
             debug_scores[ch.id] = {
-                "exploration_score": score,
                 "visit_age": age,
                 "novelty": novelty,
                 "recent_penalty_factor": recent,
+                "neural_cue": cue,
             }
-
-        if not scored:
+        if not options:
             return None, debug_scores
 
-        if preferred_channel_id is not None:
-            preferred_channel_id = int(preferred_channel_id)
-            for channel, _score in scored:
-                if int(channel.id) == preferred_channel_id:
-                    debug_scores[channel.id][
-                        "reward_opportunity"
-                    ] = True
-                    return channel, debug_scores
+        async with self._brain_lock:
+            winner, scores = self.brain.choose_option(cues)
+        for key, score in scores.items():
+            debug_scores[options[key].id]["exploration_score"] = score
+        return (options[winner] if winner else None), debug_scores
 
-        # Softmax-like sampling: affinity still matters, but fresh/rarely visited
-        # channels can win instead of repeatedly selecting the same deterministic max.
-        temperature = max(
-            0.03,
-            float(self.cfg.voice.exploration_temperature),
-        )
-        best = max(score for _, score in scored)
-        weights = [
-            math.exp(max(-20.0, min(20.0, (score - best) / temperature)))
-            for _, score in scored
-        ]
+    def _inject_social_aversion(self, user_id: int, affinity: float) -> None:
+        """Dislike reaches the network as inhibition of speaking and reacting."""
+        magnitude = -(1.0 + 2.0 * min(1.0, abs(affinity)))
+        for action in ("speak", "react"):
+            self.brain.inject_action_guided_sensory(
+                action, f"social-aversion:{user_id}", magnitude, width=224
+            )
 
-        # If there are many options, guarantee that several candidates retain a
-        # meaningful chance instead of collapsing onto one or two channels.
-        min_candidates = max(1, int(self.cfg.voice.exploration_min_candidates))
-        if len(scored) >= min_candidates:
-            floor = max(weights) * 0.08
-            weights = [max(w, floor) for w in weights]
+    @staticmethod
+    def _speech_wins(scores: dict[str, float], threshold: float) -> bool:
+        """Speaking has to beat staying quiet inside the network."""
+        return scores["speak"] >= threshold and scores["speak"] > scores["stay"]
 
-        total = sum(weights)
-        pick = self.random.random() * total
-        upto = 0.0
-        for (ch, _), weight in zip(scored, weights):
-            upto += weight
-            if upto >= pick:
-                return ch, debug_scores
-        return scored[-1][0], debug_scores
+    async def _still_wants_to_speak(self, guild, threshold: float) -> bool:
+        """Dislike of the last speaker inhibits speech inside the network."""
+        author = self.last_text_author.get(guild.id)
+        if (
+            not self.cfg.behavior.ignore_disliked_users_text
+            or author is None
+            or not self._is_disliked_user(author)
+        ):
+            return True
+        async with self._brain_lock:
+            self._inject_social_aversion(author, self._user_affinity(author))
+            self.brain.step(self.cfg.brain.steps_per_event)
+            return self._speech_wins(self.brain.action_scores(), threshold)
+
+    async def _choose_guild(self, guilds: list, purpose: str):
+        """Let the connectome pick a server when several are available."""
+        if len(guilds) < 2:
+            return guilds[0] if guilds else None
+        options = {f"{purpose}:guild:{g.id}": g for g in guilds}
+        async with self._brain_lock:
+            winner, _ = self.brain.choose_option(dict.fromkeys(options, 0.4))
+        return options.get(winner)
 
     def _reaction_candidates(self, guild: discord.Guild) -> tuple[list[tuple[str, object]], int]:
-        """Sample from the full Unicode emoji set plus usable custom guild emoji."""
-        sample_size = max(8, int(self.cfg.behavior.reaction_candidate_sample))
+        """Every Unicode emoji plus usable custom guild emoji; nothing is drawn."""
         custom = [e for e in guild.emojis if e.available]
-        custom_slots = min(len(custom), min(16, max(2, sample_size // 4)))
-        unicode_slots = max(1, sample_size - custom_slots)
+        candidates: list[tuple[str, object]] = [(x, x) for x in self._unicode_emojis]
+        candidates.extend((str(e), e) for e in custom)
+        return candidates, len(candidates)
 
-        if len(self._unicode_emojis) <= unicode_slots:
-            unicode_sample = list(self._unicode_emojis)
-        else:
-            unicode_sample = self.random.sample(self._unicode_emojis, unicode_slots)
-
-        if len(custom) <= custom_slots:
-            custom_sample = custom
-        else:
-            custom_sample = self.random.sample(custom, custom_slots)
-
-        candidates: list[tuple[str, object]] = [(x, x) for x in unicode_sample]
-        candidates.extend((str(e), e) for e in custom_sample)
-        return candidates, len(self._unicode_emojis) + len(custom)
+    def _prepare_neural_options(self) -> None:
+        """Warm the fixed pathways so the first decisions do not stall Discord."""
+        self.brain.option_scores(
+            ["reaction-emoji:" + x for x in self._unicode_emojis]
+        )
+        self.brain.prepare_options(
+            f"voice-affinity:{guild.id}:{ch.id}"
+            for guild in list(self.guilds)
+            for ch in list(guild.voice_channels)
+        )
 
     async def setup_hook(self) -> None:
         self.idle_loop.change_interval(seconds=self.cfg.behavior.idle_tick_seconds)
@@ -3621,6 +3640,7 @@ class MuchaClient(discord.Client):
                 await self.web_ui.start()
             except OSError:
                 log.exception("Nie udało się uruchomić Web UI na %s:%s", self.cfg.web_ui.host, self.cfg.web_ui.port)
+        await asyncio.to_thread(self._prepare_neural_options)
         if self.cfg.voice.stt_enabled:
             asyncio.create_task(self._warm_stt_model())
         await self._update_presence()
@@ -3701,6 +3721,8 @@ class MuchaClient(discord.Client):
                     min(1.0, abs(user_affinity)),
                     96,
                 )
+            if disliked_user:
+                self._inject_social_aversion(message.author.id, user_affinity)
             self.brain.step(self.cfg.brain.steps_per_event)
             scores = self.brain.action_scores()
 
@@ -3723,28 +3745,22 @@ class MuchaClient(discord.Client):
             "guild_id": message.guild.id,
         }
         if (
-            not disliked_user
-            and scores["react"] >= self.cfg.behavior.reaction_threshold
+            scores["react"] >= self.cfg.behavior.reaction_threshold
             and react_cooldown <= 0.0
         ):
             candidates, pool_total = self._reaction_candidates(message.guild)
             async with self._brain_lock:
-                ranked = sorted(
-                    (
-                        (
-                            label,
-                            reaction_obj,
-                            self.brain.readout("reaction-emoji:" + label, 96),
-                        )
-                        for label, reaction_obj in candidates
-                    ),
-                    key=lambda item: item[2],
-                    reverse=True,
+                emoji_scores = self.brain.option_scores(
+                    ["reaction-emoji:" + label for label, _ in candidates]
                 )
+                ranked = [
+                    (*candidates[int(i)], float(emoji_scores[int(i)]))
+                    for i in (-emoji_scores).argsort(kind="stable")[:10]
+                ]
                 learning_trace = self.brain.capture_learning_trace()
 
             self._reaction_debug["pool_total"] = pool_total
-            self._reaction_debug["candidates_evaluated"] = len(ranked)
+            self._reaction_debug["candidates_evaluated"] = len(candidates)
             self._reaction_debug["top_candidates"] = [
                 {"emoji": label, "score": float(score)}
                 for label, _, score in ranked[:10]
@@ -3790,10 +3806,6 @@ class MuchaClient(discord.Client):
                     if last_http_error is not None
                     else "BRAK KANDYDATÓW"
                 )
-        elif disliked_user:
-            self._reaction_debug["decision"] = (
-                f"SOCIAL AVOID • affinity {user_affinity:+.2f}"
-            )
         elif react_cooldown > 0.0:
             self._reaction_debug["decision"] = "COOLDOWN"
         else:
@@ -3802,12 +3814,10 @@ class MuchaClient(discord.Client):
             )
 
         last = self.last_reply.get(message.guild.id, 0.0)
-        urge = scores["speak"] + (0.10 if mentioned else 0.0)
         if (
             not blocked_text
-            and not disliked_user
             and self.language.ready()
-            and urge >= self.cfg.behavior.speak_threshold
+            and self._speech_wins(scores, self.cfg.behavior.speak_threshold)
             and now - last >= self.cfg.language.reply_cooldown_seconds
         ):
             await self._send_learned(
@@ -3838,6 +3848,14 @@ class MuchaClient(discord.Client):
             steps=int(self.cfg.language.connectome_word_feedback_steps),
         )
 
+    def _choose_token(self, rows: list[tuple[str, float]]) -> str | None:
+        return self.brain.choose_token(
+            rows,
+            candidates=max(
+                2, int(self.cfg.language.connectome_word_control_candidates)
+            ),
+        )
+
     async def _send_learned(
         self,
         channel: discord.abc.Messageable,
@@ -3853,6 +3871,7 @@ class MuchaClient(discord.Client):
                 arousal=arousal,
                 brain_word_score=self.brain.language_word_score,
                 brain_word_feedback=self._brain_word_feedback,
+                chooser=self._choose_token,
             )
             if text:
                 self.brain.mark_language_output(text)
@@ -4315,18 +4334,14 @@ class MuchaClient(discord.Client):
 
         if not self.cfg.language.spontaneous_text or not self.language.ready():
             return
-        if scores["speak"] < max(self.cfg.behavior.speak_threshold + 0.08, 0.80):
+        if not self._speech_wins(
+            scores, max(self.cfg.behavior.speak_threshold + 0.08, 0.80)
+        ):
             return
+        available = {}
         for guild in self.guilds:
             last = self.last_spontaneous.get(guild.id, 0.0)
             if now - last < self.cfg.language.spontaneous_cooldown_seconds:
-                continue
-            last_author = self.last_text_author.get(guild.id)
-            if (
-                self.cfg.behavior.ignore_disliked_users_text
-                and last_author is not None
-                and self._is_disliked_user(last_author)
-            ):
                 continue
             cid = self.last_text_channel.get(guild.id)
             channel = guild.get_channel(cid) if cid else None
@@ -4334,9 +4349,14 @@ class MuchaClient(discord.Client):
                 isinstance(channel, discord.TextChannel)
                 and not self._is_text_channel_blocked(channel)
             ):
-                await self._send_learned(channel, "", scores["explore"])
-                self.last_spontaneous[guild.id] = now
-                break
+                available[guild] = channel
+        guild = await self._choose_guild(list(available), "text")
+        if guild is None or not await self._still_wants_to_speak(
+            guild, max(self.cfg.behavior.speak_threshold + 0.08, 0.80)
+        ):
+            return
+        await self._send_learned(available[guild], "", scores["explore"])
+        self.last_spontaneous[guild.id] = now
 
     @idle_loop.before_loop
     async def before_idle(self):
@@ -5701,26 +5721,27 @@ class MuchaClient(discord.Client):
             and vc.channel is not None
             and not vc.is_playing()
             and self._chaser_panic_remaining(vc.guild.id) <= 0.0
-            and not (
-                self.cfg.behavior.avoid_disliked_users_on_voice
-                and self._disliked_members(
+        ]
+        guild = await self._choose_guild([vc.guild for vc in candidates], "tts")
+        if guild is None:
+            return
+        vc = next(item for item in candidates if item.guild is guild)
+        channel_name = getattr(vc.channel, "name", "voice")
+        disliked = {}
+        if self.cfg.behavior.avoid_disliked_users_on_voice:
+            disliked = {
+                member.id: affinity
+                for member, affinity in self._disliked_members(
                     [m for m in vc.channel.members if not m.bot]
                 )
-            )
-        ]
-        if not candidates:
-            return
-
-        vc = self.random.choice(candidates)
-        guild = vc.guild
-        channel_name = getattr(vc.channel, "name", "voice")
+            }
         last_author = self.last_text_author.get(guild.id)
         if (
             self.cfg.behavior.ignore_disliked_users_text
             and last_author is not None
             and self._is_disliked_user(last_author)
         ):
-            return
+            disliked[last_author] = self._user_affinity(last_author)
 
         context = self.last_text_context.get(guild.id, "")
         async with self._brain_lock:
@@ -5729,9 +5750,11 @@ class MuchaClient(discord.Client):
                 0.18,
                 64,
             )
-            self.brain.step(1)
+            for user_id, affinity in disliked.items():
+                self._inject_social_aversion(user_id, affinity)
+            self.brain.step(4 if disliked else 1)
             scores = self.brain.action_scores()
-            if scores["speak"] < self.cfg.behavior.speak_threshold:
+            if not self._speech_wins(scores, self.cfg.behavior.speak_threshold):
                 return
 
             text_out, trigrams = self.language.generate(
@@ -5739,6 +5762,7 @@ class MuchaClient(discord.Client):
                 arousal=scores["explore"],
                 brain_word_score=self.brain.language_word_score,
                 brain_word_feedback=self._brain_word_feedback,
+                chooser=self._choose_token,
             )
             if text_out:
                 text_out = text_out[
@@ -5904,11 +5928,22 @@ class MuchaClient(discord.Client):
             1,
             int(self.cfg.voice.random_audio_chance_denominator),
         )
-        if self.random.randrange(denominator) != 0:
+        tick = self.brain.tick_count
+        if tick == self._rare_audio_tick:
+            return
+        self._rare_audio_tick = tick
+        now = time.monotonic()
+        elapsed = min(60.0, now - self._rare_audio_checked)
+        self._rare_audio_checked = now
+        async with self._brain_lock:
+            burst = self.brain.rare_burst("rare-audio", elapsed / denominator)
+        if not burst:
             return
 
-        vc = self.random.choice(candidates)
-        guild = vc.guild
+        guild = await self._choose_guild([vc.guild for vc in candidates], "rare-audio")
+        if guild is None:
+            return
+        vc = next(item for item in candidates if item.guild is guild)
         channel_name = getattr(vc.channel, "name", "voice")
 
         try:
@@ -7110,23 +7145,16 @@ class MuchaClient(discord.Client):
                 self._voice_debug[guild.id] = debug
                 return
 
-            target, exploration = self._choose_voice_target(
+            target, exploration = await self._choose_voice_target(
                 guild,
                 channels,
-                affinities,
                 now,
                 current_id=None,
-                preferred_channel_id=(
-                    int(
-                        reward_opportunity["channel_id"]
-                    )
-                    if (
-                        connectome_voice_control
-                        and reward_opportunity is not None
-                    )
-                    else None
-                ),
+                opportunity=reward_opportunity,
             )
+            if connectome_voice_control:
+                async with self._brain_lock:
+                    decision_trace = self.brain.capture_learning_trace()
             if target is None:
                 debug["decision"] = "NIE WCHODZĘ"
                 debug["reason"] = "brak celu po filtrach eksploracji"
@@ -7301,10 +7329,9 @@ class MuchaClient(discord.Client):
             return
 
         if self._is_voice_channel_blocked(current):
-            target, exploration = self._choose_voice_target(
+            target, exploration = await self._choose_voice_target(
                 guild,
                 channels,
-                affinities,
                 now,
                 current_id=current.id,
             )
@@ -7355,10 +7382,9 @@ class MuchaClient(discord.Client):
             and not chaser_active
             and not connectome_voice_control
         ):
-            target, exploration = self._choose_voice_target(
+            target, exploration = await self._choose_voice_target(
                 guild,
                 channels,
-                affinities,
                 now,
                 current_id=current.id,
             )
@@ -7615,10 +7641,9 @@ class MuchaClient(discord.Client):
             and alternatives
             and not connectome_voice_control
         ):
-            target, exploration = self._choose_voice_target(
+            target, exploration = await self._choose_voice_target(
                 guild,
                 alternatives,
-                affinities,
                 now,
                 current_id=current.id,
             )
@@ -7883,13 +7908,15 @@ class MuchaClient(discord.Client):
             self._voice_debug[guild.id] = debug
             return
 
-        target, exploration = self._choose_voice_target(
+        target, exploration = await self._choose_voice_target(
             guild,
             channels,
-            affinities,
             now,
             current_id=current.id,
         )
+        if connectome_voice_control:
+            async with self._brain_lock:
+                decision_trace = self.brain.capture_learning_trace()
         if target is None:
             debug["decision"] = "ZOSTAJĘ"
             debug["reason"] = "brak innego dostępnego kanału po filtrach"

@@ -190,18 +190,14 @@ def main():
             connected=False,
             can_join=True,
         )
-        assert flat_voice["tie_break"] == (
-            "unbiased-flat-neural-fallback"
-        )
+        # A silent network makes no decision, so she simply stays.
+        assert flat_voice["tie_break"] == "no-neural-signal"
         assert set(flat_voice["tie_evidence"]) == {
             "stay",
             "voice_join",
         }
         assert flat_voice["margin"] == 0.0
-        assert flat_voice["action"] in {
-            "stay",
-            "voice_join",
-        }
+        assert flat_voice["action"] == "stay"
 
         state_before_homeostasis = b.compute.to_cpu(
             b.state
@@ -459,7 +455,7 @@ def main():
         assert "episodic_recall_magnitude" in bot_source
         assert "prediction_scene_key" in bot_source
         assert "prediction_error_max_correction" in bot_source
-        assert "preferred_channel_id" in bot_source
+        assert "choose_option" in bot_source
         assert "NA SZTYWNO" in CONFIG_HTML
         assert "\\n  [\"connectome_word_control_enabled\"" not in CONFIG_HTML
         assert "Mucha — publiczny podgląd" in PUBLIC_OVERVIEW_HTML

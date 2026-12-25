@@ -1,0 +1,38 @@
+A. Te same bodźce: zgodność decyzji na VC (co najmniej 2 możliwe akcje) z prawdziwą siecią
+wariant      siec szum    n  zgodnosc   kappa  r(move-stay)  r(leave-stay)   wybory
+real            0    0  327     1.000    1.00         1.000          1.000   {'voice_move': 221, 'stay': 89, 'voice_leave': 17}
+real            0    1  327     0.853    0.67         0.962          0.940   {'voice_move': 241, 'stay': 69, 'voice_leave': 17}
+real            0    2  327     0.813    0.58         0.957          0.930   {'voice_move': 239, 'stay': 72, 'voice_leave': 16}
+real            0    3  327     0.807    0.61         0.968          0.946   {'voice_move': 219, 'stay': 62, 'voice_leave': 46}
+shuf_all        0    0  327     0.593    0.23         0.365          0.624   {'stay': 119, 'voice_move': 179, 'voice_leave': 29}
+shuf_all        1    0  327     0.450    0.02         0.131          0.745   {'voice_move': 165, 'stay': 102, 'voice_leave': 60}
+shuf_all        2    0  327     0.514    0.08         0.266          0.770   {'stay': 148, 'voice_move': 167, 'voice_leave': 12}
+shuf_all        3    0  327     0.404   -0.13         0.014          0.890   {'stay': 108, 'voice_move': 181, 'voice_leave': 38}
+shuf_class      0    0  327     0.719    0.18         0.531          0.311   {'voice_move': 313, 'voice_leave': 5, 'stay': 9}
+shuf_class      1    0  327     0.343   -0.03        -0.053          0.869   {'stay': 186, 'voice_leave': 45, 'voice_move': 96}
+shuf_class      2    0  327     0.379    0.03         0.070          0.755   {'stay': 195, 'voice_leave': 40, 'voice_move': 92}
+shuf_class      3    0  327     0.508    0.12         0.250          0.673   {'voice_move': 191, 'stay': 37, 'voice_leave': 99}
+shuf_prop       0    0  327     0.755    0.36         0.945          0.906   {'voice_move': 290, 'voice_leave': 15, 'stay': 22}
+shuf_prop       1    0  327     0.758    0.37         0.947          0.901   {'voice_move': 286, 'voice_leave': 17, 'stay': 24}
+shuf_prop       2    0  327     0.722    0.19         0.937          0.876   {'voice_move': 312, 'stay': 11, 'voice_leave': 4}
+shuf_prop       3    0  327     0.752    0.32         0.939          0.892   {'voice_move': 299, 'voice_leave': 8, 'stay': 20}
+zero_prop       0    0  327     0.394   -0.01         0.205          0.804   {'stay': 145, 'voice_leave': 50, 'voice_move': 132}
+srednio: {'sanity': [1.0, 1.0, 1.0, 1.0], 'real': [0.825, 0.618, 0.962, 0.938], 'shuf_all': [0.49, 0.052, 0.194, 0.757], 'shuf_class': [0.487, 0.077, 0.2, 0.652], 'shuf_prop': [0.747, 0.311, 0.942, 0.894], 'zero_prop': [0.394, -0.012, 0.205, 0.804]}
+poza VC, remis stay/join rozstrzygniety losowo: Counter({(True, 'unbiased-flat-neural-fallback'): 50})
+
+B. Niezalezne symulacje
+miara                      real            shuf_all          shuf_class           shuf_prop           zero_prop
+moves_h           44.27 ±  7.73       46.93 ±  4.84       33.20 ± 24.58       53.33 ±  4.11       58.27 ±  2.39
+leaves_h           7.60 ±  4.87        4.40 ±  2.81       13.87 ± 15.11        3.33 ±  2.67        0.67 ±  1.49
+joins_h            8.13 ±  4.72        4.93 ±  2.77       14.53 ± 15.11        3.87 ±  2.60        1.33 ±  1.49
+dwell_med         60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00
+on                 0.95 ±  0.03        0.97 ±  0.02        0.91 ±  0.09        0.98 ±  0.01        0.99 ±  0.01
+p_stay             0.26 ±  0.09        0.35 ±  0.04        0.39 ±  0.18        0.12 ±  0.07        0.02 ±  0.04
+p_move             0.63 ±  0.14        0.60 ±  0.06        0.45 ±  0.35        0.83 ±  0.09        0.97 ±  0.07
+p_leave            0.11 ±  0.07        0.06 ±  0.04        0.16 ±  0.17        0.05 ±  0.04        0.01 ±  0.02
+p permutacyjne wzgledem real (5 na 5, najmniejsze mozliwe 0.008):
+  shuf_all     {'moves_h': 0.532, 'leaves_h': 0.262, 'joins_h': 0.254, 'dwell_med': 1.0, 'on': 0.246, 'p_stay': 0.103, 'p_move': 0.635, 'p_leave': 0.19}
+  shuf_class   {'moves_h': 0.421, 'leaves_h': 0.429, 'joins_h': 0.421, 'dwell_med': 1.0, 'on': 0.54, 'p_stay': 0.222, 'p_move': 0.31, 'p_leave': 0.524}
+  shuf_prop    {'moves_h': 0.063, 'leaves_h': 0.119, 'joins_h': 0.111, 'dwell_med': 1.0, 'on': 0.087, 'p_stay': 0.008, 'p_move': 0.04, 'p_leave': 0.151}
+  zero_prop    {'moves_h': 0.008, 'leaves_h': 0.024, 'joins_h': 0.024, 'dwell_med': 1.0, 'on': 0.016, 'p_stay': 0.008, 'p_move': 0.008, 'p_leave': 0.024}
+grupy neuronow akcji: {'real': {'speak': 128, 'react': 128, 'voice_join': 56, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}, 'shuf_all': {'speak': 128, 'react': 87, 'voice_join': 16, 'voice_move': 26, 'voice_leave': 36, 'explore': 26, 'stay': 16}, 'shuf_class': {'speak': 128, 'react': 128, 'voice_join': 64, 'voice_move': 128, 'voice_leave': 128, 'explore': 128, 'stay': 64}, 'shuf_prop': {'speak': 128, 'react': 128, 'voice_join': 56, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}, 'zero_prop': {'speak': 128, 'react': 128, 'voice_join': 56, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}}

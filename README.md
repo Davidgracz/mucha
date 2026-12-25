@@ -472,7 +472,7 @@ exploration_temperature = 0.18
 exploration_min_candidates = 3
 ```
 
-Kanały nigdy nieodwiedzone dostają największy bonus, a świeżo odwiedzone są tymczasowo mniej atrakcyjne. Spośród wszystkich dostępnych kanałów cel jest losowany wagowo zamiast zawsze wybierać ten sam najwyższy wynik. Deadly channels nadal są całkowicie wykluczone.
+Kanały nigdy nieodwiedzone dostają największy bonus, a świeżo odwiedzone są tymczasowo mniej atrakcyjne. Kanał wybiera connectome (patrz „Decyzje przez connectome”). Deadly channels nadal są całkowicie wykluczone.
 
 Voice Debug pokazuje teraz `Affinity`, `Explore`, `Novelty` oraz `Last visit` dla każdego kanału.
 
@@ -831,3 +831,47 @@ word_reward_scale = 0.12
 ```
 
 Te parametry są dostępne także w `/config`.
+
+## Poprawki połączenia voice
+
+`mucha/discord_voice_fix.py` naprawia cztery błędy discord.py 2.7.1: ok. 30 s ciszy po każdej zmianie kanału, pełne rozłączenie przy pierwszej zmianie kanału po ponownym połączeniu, samoczynny powrót na kanał po wyjściu oraz coraz dłuższe przerwy po zerwaniach (do 17 minut, teraz zwykle do 2 s, a w serii zerwań do 16 s). Nie wpływa na decyzje connectome. Dla innej wersji discord.py łatka się nie zakłada i zostawia ostrzeżenie w logu; wtedy trzeba ją sprawdzić ponownie.
+
+Testy: `python tests/voice_fix_test.py`, `python tests/voice_leave_test.py`, `python tests/voice_backoff_test.py`
+
+## Uruchamianie lokalne na Windows
+
+`start_mucha.bat` uruchamia tylko Muchę. Chaser jest osobnym botem i ma własny plik startowy w swoim folderze. Launcher nie pozwala włączyć drugiej kopii.
+
+Każde uruchomienie ma osobny log `state/logs/mucha-DATA-GODZINA.log`. Na początku zapisany jest commit, niezacommitowane pliki, wersje oraz sumy SHA-256 konfiguracji, manifestu connectome i stanu mózgu. Zatrzymanie: Ctrl+C w oknie, wtedy stan jest zapisywany.
+
+## Zamrożona kopia do badań
+
+`.venv\Scripts\python.exe tools\snapshot_state.py NAZWA` robi kopię w `..\mucha-badania\DATA-GODZINA-NAZWA`, także gdy Mucha działa (zaraz po automatycznym zapisie stanu). Kopia zawiera stan mózgu, bazy, connectome, głos, ustawienia, kod z historią git, listę pakietów i `MANIFEST.json` z sumami SHA-256. Nie zawiera `.env`; model Whisper i `raw_flywire` mają tylko sumy kontrolne.
+
+Kopia zawiera słowa z rozmów i identyfikatory osób z Discorda, więc nie wolno jej publikować bez anonimizacji.
+
+## Test wpływu connectome
+
+Opis metody i wyniki porównania prawdziwej sieci z potasowaną: [symulacja/connectome/WYNIKI.md](symulacja/connectome/WYNIKI.md).
+
+## Decyzje przez connectome
+
+Pamięć i otoczenie tylko pobudzają neurony. Decyduje grupa neuronów, która po przejściu sygnału przez sieć odpowie najsilniej.
+
+| Decyzja | Jak zapada |
+|---|---|
+| Wejście na VC | `voice_join` (DNg100 = BDN2, DNg97 = oDN1) współzawodniczy z `stay` (DNp09); wcześniej obie akcje miały te same neurony i rozstrzygało losowanie |
+| Kanał, serwer do mówienia | `FlyBrain.choose_option`: każda opcja ma ścieżkę neuronów czuciowych wyznaczoną wstecz przez sieć |
+| Ucieczka przed Chaserem | zagrożenie pobudza tak samo `voice_move` i `voice_leave`, a sieć wybiera ucieczkę, wyjście albo zostanie |
+| Mówienie | `speak` musi przekroczyć próg i wygrać z `stay`; niechęć do osoby działa jako hamowanie, a nie zakaz |
+| Słowa i znaki | `FlyBrain.choose_token`: pamięć językowa daje kandydatów, sieć wybiera |
+| Emoji | ocenione są wszystkie, bez losowania próbki |
+| Rzadki dźwięk | `FlyBrain.rare_burst`: wyjątkowo silny wyładunek grupy neuronów, o zadanej średniej częstości |
+
+Ciekawość (`exploration_drive_*`) działa też poza VC: im dłużej Muchy tam nie ma, tym silniejszy bodziec dostaje `voice_join`, także przy pustych kanałach.
+
+Poza siecią zostają: zakazy i uprawnienia Discorda, komendy administratora, przerwy między akcjami (w tym `minimum_dwell_seconds`), progi, krzyk podczas pościgu oraz losowe okazje do nagrody, które są bodźcem z otoczenia.
+
+Nie mają już wpływu: `exploration_novelty_bonus`, `exploration_recent_penalty`, `exploration_temperature`, `exploration_min_candidates`, `chaser_escape_delay_max_seconds`, `reaction_candidate_sample`, `connectome_word_control_strength`.
+
+Test: `.venv\Scripts\python.exe tests\neural_decisions_test.py`. Pomiar na prawdziwej i potasowanej sieci: `symulacja/connectome/decyzje.py`.

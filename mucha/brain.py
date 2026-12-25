@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from statistics import NormalDist
 import re
 import time
 from collections import Counter, deque
@@ -38,7 +39,9 @@ class FlyBrain:
             "landing", "jump", "giant fiber",
         ),
         "voice_join": (
-            "dnp09", "bdn2", "odn1", "forward", "walking",
+            # FlyWire names of the BDN2 and oDN1 walking neurons. DNp09 is left
+            # to "stay" (freezing): sharing it made both scores identical.
+            "dng100", "dng97", "bdn2", "odn1", "forward", "walking",
             "locomot",
         ),
         "voice_move": (
@@ -82,6 +85,11 @@ class FlyBrain:
         # CPU RNG is only used for stable index selection. Dynamic noise lives
         # on the active backend and therefore stays on the GPU in CUDA mode.
         self.rng = np.random.default_rng(cfg.seed)
+        self._reverse_matrices = None
+        self._reverse_runtime = None
+        self._option_pathways: dict[str, np.ndarray] = {}
+        self._option_matrix_cache: dict[tuple, np.ndarray] = {}
+        self._rare_stats: dict[str, list[float]] = {}
         if self.compute.is_gpu:
             self.compute.cp.random.seed(cfg.seed)
 
@@ -1340,16 +1348,12 @@ class FlyBrain:
             self._guided_sensory_cache[cache_key] = result
             return result
 
-        absolute_reverse = (
-            self._absolute_connectome()
-            .transpose()
-            .tocsr()
-        )
-        signed_reverse = (
-            self.c.matrix
-            .transpose()
-            .tocsr()
-        )
+        if self._reverse_matrices is None:
+            self._reverse_matrices = (
+                self._absolute_connectome().transpose().tocsr(),
+                self.c.matrix.transpose().tocsr(),
+            )
+        absolute_reverse, signed_reverse = self._reverse_matrices
         structural_frontier = np.zeros(
             self.c.n_neurons,
             dtype=np.float32,
@@ -1550,9 +1554,12 @@ class FlyBrain:
         width: int = 192,
         hops: int = 3,
     ) -> dict:
-        """Inject only sensory cells structurally able to reach an action."""
+        """Inject only sensory cells structurally able to reach an action.
+
+        A negative magnitude is an aversive cue: it silences the same cells.
+        """
         magnitude = max(
-            0.0,
+            -4.0,
             min(4.0, float(magnitude)),
         )
         pool, reach_weights, diag = (
@@ -1563,7 +1570,7 @@ class FlyBrain:
                 hops=hops,
             )
         )
-        if magnitude > 0.0 and len(pool):
+        if magnitude != 0.0 and len(pool):
             idx = self._backend_indices(pool)
             jitter = self.compute.random_uniform(
                 0.88,
@@ -1591,7 +1598,7 @@ class FlyBrain:
             self.eligibility[idx] = self.xp.maximum(
                 self.eligibility[idx],
                 np.float32(
-                    min(1.0, 0.25 + 0.45 * magnitude)
+                    min(1.0, 0.25 + 0.45 * abs(magnitude))
                 ),
             )
         diag = dict(diag)
@@ -1952,6 +1959,7 @@ class FlyBrain:
         )
         if mentioned:
             self.inject("text:mention-self", 1.25, 128)
+            self.inject_action_guided_sensory("speak", "mention-self", 0.8)
         if "?" in stripped:
             self.inject("text:question", 0.35, 48)
         if "!" in stripped:
@@ -2485,6 +2493,160 @@ class FlyBrain:
         # Reward trace is a mild global arousal signal. Most learning is now
         # action-specific in reward(), so feedback no longer lifts every action equally.
         return _sigmoid(3.2 * raw + 0.08 * self.reward_trace)
+
+    # ---- choices made by the network -------------------------------------
+    # Memory and surroundings only supply stimuli. The network is advanced and
+    # the output population that responds most wins. The response is the change
+    # since before the stimulus, so a population that is always active does not
+    # win every time. No random draw decides anything.
+
+    def option_scores(self, keys: list[str], width: int = 96) -> np.ndarray:
+        """Activity of each option's output population, many at once."""
+        if not keys:
+            return np.empty(0, dtype=np.float32)
+        cache_key = (tuple(keys), width)
+        idx = self._option_matrix_cache.get(cache_key)
+        if idx is None:
+            idx = np.stack(
+                [self._subset("output:" + key, self.c.output, width) for key in keys]
+            )
+            if len(self._option_matrix_cache) >= 64:
+                self._option_matrix_cache.clear()
+            self._option_matrix_cache[cache_key] = idx
+        state = self.compute.to_cpu(self.state)
+        return state[idx].mean(axis=1).astype(np.float32, copy=False)
+
+    def choose_option(
+        self,
+        cues: dict[str, float],
+        *,
+        steps: int = 4,
+    ) -> tuple[str | None, dict[str, float]]:
+        """Present every option as a stimulus and let the network pick one."""
+        keys = list(cues)
+        if not keys:
+            return None, {}
+        before = self.option_scores(keys)
+        for key, magnitude in cues.items():
+            idx = self._backend_indices(self._option_pathway(key))
+            self.state[idx] += np.float32(magnitude)
+            self.eligibility[idx] = self.xp.maximum(
+                self.eligibility[idx],
+                np.float32(min(1.0, 0.45 * abs(magnitude))),
+            )
+        self.xp.clip(self.state, -3.0, 3.0, out=self.state)
+        self.step(steps)
+        raw = self.option_scores(keys) - before
+        scores = {key: _sigmoid(3.2 * float(v)) for key, v in zip(keys, raw)}
+        if len(keys) > 1 and float(np.ptp(raw)) <= 1e-9:
+            return None, scores
+        return keys[int(np.argmax(raw))], scores
+
+    def _option_pathway(self, key: str, width: int = 64) -> np.ndarray:
+        """Sensory cells that drive this option's population and not the rest.
+
+        The population, minus the average output cell, is traced backwards
+        through the same wiring and leak the network uses for four ticks.
+        """
+        cached = self._option_pathways.get(key)
+        if cached is not None:
+            return cached
+        if self._reverse_runtime is None:
+            self._reverse_runtime = self._runtime_matrix_cpu.transpose().tocsr()
+        trace = np.zeros(self.c.n_neurons, dtype=np.float32)
+        trace[self.c.output] = -1.0 / max(1, len(self.c.output))
+        pool = self._subset("output:" + key, self.c.output, 96)
+        trace[pool] += 1.0 / len(pool)
+        for _ in range(4):
+            trace = float(self.cfg.leak) * trace + float(
+                self.cfg.propagation_gain
+            ) * self._reverse_runtime.dot(trace)
+        sensory = np.asarray(self.c.sensory, dtype=np.int32)
+        chosen = sensory[np.argsort(trace[sensory])[::-1][:width]]
+        self._option_pathways[key] = chosen
+        return chosen
+
+    def prepare_options(self, keys: Iterable[str]) -> None:
+        """Compute option pathways ahead of time; reads only fixed wiring."""
+        for key in keys:
+            self._option_pathway(key)
+
+    def choose_token(
+        self,
+        rows: list[tuple[str, float]],
+        *,
+        candidates: int = 48,
+        drive: float = 0.05,
+    ) -> str | None:
+        """Pick a word, character or branch offered by language memory.
+
+        Learned frequency (log scale) sets how strongly each token's sensory
+        population is stimulated. The network runs one tick and the token whose
+        populations receive the most input wins; activity merely left over from
+        the previous tick is not counted.
+        """
+        ranked = sorted(rows, key=lambda row: row[1], reverse=True)[:candidates]
+        if not ranked:
+            return None
+        if len(ranked) == 1:
+            return ranked[0][0]
+        tokens = [str(token).strip().lower() or "<space>" for token, _ in ranked]
+        sensory = np.stack(
+            [self._subset("sensory:text:word:" + t, self.c.sensory, 32) for t in tokens]
+        )
+        output = np.stack(
+            [self._subset("output:language:word:" + t, self.c.output, 32) for t in tokens]
+        )
+        weights = np.asarray([max(0.0, float(w)) for _, w in ranked], dtype=np.float32)
+        strength = drive * np.maximum(
+            0.0, 8.0 + np.log(np.maximum(weights, 1e-12) / max(1e-12, float(weights.max())))
+        )
+        state = self.compute.to_cpu(self.state)
+        before = 0.35 * state[sensory].mean(axis=1) + 0.65 * state[output].mean(axis=1)
+        flat = self._backend_indices(sensory.ravel())
+        self.xp.add.at(
+            self.state,
+            flat,
+            self.compute.asarray(np.repeat(strength, 32), dtype=np.float32),
+        )
+        self.xp.clip(self.state, -3.0, 3.0, out=self.state)
+        self.step(1)
+        state = self.compute.to_cpu(self.state)
+        activity = (
+            0.35 * state[sensory].mean(axis=1)
+            + 0.65 * state[output].mean(axis=1)
+            - float(self.cfg.leak) * before
+        )
+        if float(np.ptp(activity)) <= 1e-9:
+            return None
+        return ranked[int(np.argmax(activity))][0]
+
+    def rare_burst(self, key: str, probability: float) -> bool:
+        """True when a population is far above its own usual activity.
+
+        The threshold is homeostatic: it rises after each burst and sinks
+        slowly between them, so bursts keep the requested rarity while their
+        timing comes from the network.
+        """
+        value = float(self.option_scores([key])[0])
+        stats = self._rare_stats.setdefault(key, [0.0, value, 0.0, 0.0])
+        count, mean, var, limit = stats
+        probability = max(1e-9, min(0.5, probability))
+        if count < 200:
+            limit = NormalDist().inv_cdf(1.0 - probability)
+        fired = False
+        if count >= 200 and var > 1e-12:
+            fired = (value - mean) / math.sqrt(var) > limit
+            limit += (1.0 if fired else 0.0) - probability
+        rate = 1.0 / min(count + 1.0, 500.0)
+        delta = value - mean
+        stats[:] = [
+            count + 1.0,
+            mean + rate * delta,
+            (1.0 - rate) * (var + rate * delta * delta),
+            limit,
+        ]
+        return fired
 
     def language_word_score(self, token: str, width: int = 32) -> float:
         """Return the live connectome preference for one learned word.
@@ -3068,6 +3230,25 @@ class FlyBrain:
                     0.24 * magnitude,
                     64,
                 )
+            if exploration_drive_level > 0.0 and alternatives > 0:
+                magnitude = (
+                    exploration_drive_magnitude
+                    * exploration_drive_level
+                )
+                self.inject(
+                    f"internal:homeostasis:exploration:{guild_id}",
+                    0.55 * magnitude,
+                    128,
+                )
+                guided_exploration = (
+                    self.inject_action_guided_sensory(
+                        "voice_join",
+                        f"exploration-drive:{guild_id}",
+                        magnitude,
+                        width=208,
+                        hops=3,
+                    )
+                )
         if overstay_level > 0.0:
             self.inject(
                 "internal:threat:voice-overstay",
@@ -3330,39 +3511,14 @@ class FlyBrain:
                 runner_score = candidates[runner_name]
                 tie_break = "neural-evidence"
             else:
-                # A completely flat network should not silently bias STAY just
-                # because it was inserted first into a Python dict.
-                pick = int(
-                    self.compute.scalar(
-                        self.compute.random_uniform(
-                            0.0,
-                            float(len(evidence_ranked)),
-                            size=1,
-                        )[0]
-                    )
-                )
-                pick = min(
-                    len(evidence_ranked) - 1,
-                    max(0, pick),
-                )
-                winner = evidence_ranked[pick]
-                remaining = [
-                    name
-                    for name in evidence_ranked
-                    if name != winner
-                ]
-                runner_name = (
-                    remaining[0]
-                    if remaining
-                    else "none"
-                )
+                # No neural difference means no decision, so nothing is done.
+                winner = "stay"
+                runner_name = next(
+                    name for name in evidence_ranked if name != winner
+                ) if len(evidence_ranked) > 1 else "none"
                 winner_score = candidates[winner]
-                runner_score = (
-                    candidates[runner_name]
-                    if runner_name in candidates
-                    else 0.0
-                )
-                tie_break = "unbiased-flat-neural-fallback"
+                runner_score = candidates.get(runner_name, 0.0)
+                tie_break = "no-neural-signal"
 
         return {
             "action": winner,

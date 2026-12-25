@@ -1,0 +1,14 @@
+A. Te same bodźce: zgodność decyzji na VC (co najmniej 2 możliwe akcje) z prawdziwą siecią
+wariant      siec szum    n  zgodnosc   kappa  r(move-stay)  r(leave-stay)   wybory
+real            0    0  327     1.000    1.00         1.000          1.000   {'voice_move': 8, 'voice_leave': 318, 'stay': 1}
+real            0    1  327     0.391   -0.01         0.743          0.492   {'stay': 106, 'voice_move': 90, 'voice_leave': 131}
+real            0    2  327     0.853    0.06         0.235          0.555   {'stay': 6, 'voice_leave': 283, 'voice_move': 38}
+real            0    3  327     0.477    0.01         0.696          0.413   {'stay': 138, 'voice_move': 31, 'voice_leave': 158}
+shuf_class      0    0  327     0.034   -0.01         0.474          0.506   {'stay': 61, 'voice_move': 257, 'voice_leave': 9}
+shuf_class      1    0  327     0.217    0.00         0.515          0.484   {'stay': 128, 'voice_leave': 69, 'voice_move': 130}
+shuf_class      2    0  327     0.070   -0.01         0.579          0.588   {'stay': 177, 'voice_move': 128, 'voice_leave': 22}
+shuf_prop       0    0  327     0.410    0.02         0.448          0.534   {'stay': 128, 'voice_leave': 132, 'voice_move': 67}
+shuf_prop       1    0  327     0.226    0.01         0.546          0.555   {'stay': 123, 'voice_move': 133, 'voice_leave': 71}
+shuf_prop       2    0  327     0.193    0.00         0.509          0.572   {'stay': 108, 'voice_move': 159, 'voice_leave': 60}
+srednio: {'sanity': [1.0, 1.0, 1.0, 1.0], 'real': [0.574, 0.018, 0.558, 0.487], 'shuf_class': [0.107, -0.006, 0.523, 0.526], 'shuf_prop': [0.276, 0.008, 0.501, 0.554]}
+poza VC, remis stay/join rozstrzygniety losowo: Counter({(True, 'unbiased-flat-neural-fallback'): 50})

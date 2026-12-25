@@ -60,6 +60,9 @@ class OnlineLanguage:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.rng = random.Random(seed)
+        # Set while the connectome is choosing words (see generate).
+        self._chooser_evaluated = 0
+        self._chooser: Callable[[list[tuple[str, float]]], str | None] | None = None
         self.min_chars = max(1, int(min_chars))
         self.min_unique_chars = max(1, int(min_unique_chars))
         self.max_chars = max(24, int(max_chars))
@@ -689,6 +692,9 @@ class OnlineLanguage:
     def _weighted_choice(self, rows: list[tuple[str, float]]) -> str | None:
         if not rows:
             return None
+        if self._chooser is not None:
+            self._chooser_evaluated += len(rows)
+            return self._chooser(rows)
         vals = [(token, max(0.0001, float(weight))) for token, weight in rows]
         total = sum(w for _, w in vals)
         r = self.rng.random() * total
@@ -698,6 +704,12 @@ class OnlineLanguage:
             if upto >= r:
                 return token
         return vals[-1][0]
+
+    def _branch(self, name: str, probability: float) -> bool:
+        """Yes/no choice that follows the same route as word choices."""
+        return self._weighted_choice(
+            [(name + ":tak", probability), (name + ":nie", 1.0 - probability)]
+        ) == name + ":tak"
 
     def _pick_start(self, context: str) -> tuple[str, str] | None:
         ctx = self.characters(context)
@@ -1071,7 +1083,7 @@ class OnlineLanguage:
             if not combined:
                 return None
 
-            if brain_active:
+            if brain_active and self._chooser is None:
                 ranked = sorted(
                     combined.items(),
                     key=lambda item: item[1],
@@ -1191,6 +1203,7 @@ class OnlineLanguage:
                 )
                 if (
                     brain_active
+                    and self._chooser is None
                     and row_index < self.connectome_word_control_candidates
                 ):
                     scores = [get_brain_score(str(a))]
@@ -1271,7 +1284,7 @@ class OnlineLanguage:
             if (
                 token in {".", "!", "?"}
                 and lexical >= 4
-                and self.rng.random() < 0.90
+                and self._branch("koniec-zdania", 0.90)
             ):
                 break
 
@@ -1287,8 +1300,8 @@ class OnlineLanguage:
             text = text.rstrip(" ,;:")
 
         if brain_active:
-            self._brain_word_control_last["evaluated"] = len(
-                brain_scores_used
+            self._brain_word_control_last["evaluated"] = (
+                self._chooser_evaluated or len(brain_scores_used)
             )
             self._brain_word_control_last["mean_score"] = (
                 sum(brain_scores_used) / len(brain_scores_used)
@@ -1344,6 +1357,23 @@ class OnlineLanguage:
         arousal: float = 0.5,
         brain_word_score: Callable[[str], float] | None = None,
         brain_word_feedback: Callable[[str, str | None], None] | None = None,
+        chooser: Callable[[list[tuple[str, float]]], str | None] | None = None,
+    ) -> tuple[str | None, list[tuple[str, str, str]]]:
+        self._chooser = chooser
+        self._chooser_evaluated = 0
+        try:
+            return self._generate(
+                context, arousal, brain_word_score, brain_word_feedback
+            )
+        finally:
+            self._chooser = None
+
+    def _generate(
+        self,
+        context: str,
+        arousal: float,
+        brain_word_score: Callable[[str], float] | None,
+        brain_word_feedback: Callable[[str, str | None], None] | None,
     ) -> tuple[str | None, list[tuple[str, str, str]]]:
         if not self.ready():
             self._last_generator = "not-ready"
@@ -1351,7 +1381,7 @@ class OnlineLanguage:
 
         if (
             self.hybrid_word_enabled
-            and self.rng.random() < self.word_model_probability
+            and self._branch("tryb-slow", self.word_model_probability)
         ):
             word_text = None
             for attempt in range(4):
@@ -1409,7 +1439,7 @@ class OnlineLanguage:
             if (
                 c in ".!?"
                 and len(text_so_far.strip()) >= 20
-                and self.rng.random() < 0.72
+                and self._branch("koniec-tekstu", 0.72)
             ):
                 break
 
