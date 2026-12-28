@@ -150,7 +150,10 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
             escapeTurn = Math.round(next.escape * 120.0F / ESCAPE_TICKS * 2.0F);
         }
         boolean sitting = onGround() || order == Order.LAND;
-        if (sitting && !next.takeoff) return;
+        if (sitting && !next.takeoff) {
+            if (onGround()) face(next.turn * MAX_TURN); // obraca się na nogach, więc widzi też to, co było za nią
+            return;
+        }
         if (!sitting && next.land && tickCount >= escapeEnds) {
             land();
             return;
@@ -161,6 +164,11 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         }
         steering = next;
         steeringEnds = tickCount + STEERING_TICKS;
+    }
+
+    private void face(float turn) {
+        setYRot(getYRot() + turn);
+        yBodyRot = yHeadRot = getYRot();
     }
 
     boolean isFleeing() {
@@ -199,8 +207,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
                 speed *= 0.2;
             }
         }
-        setYRot(getYRot() + turn);
-        yBodyRot = yHeadRot = getYRot();
+        face(turn);
         setXRot(0.0F);
         setDeltaMovement(ahead.x * speed, climb, ahead.z * speed);
     }

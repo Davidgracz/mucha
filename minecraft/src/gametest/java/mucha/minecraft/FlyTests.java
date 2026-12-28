@@ -438,6 +438,7 @@ public final class FlyTests {
             .thenWaitUntil(() -> helper.assertTrue(fly.onGround(), "nie siedzi"))
             .thenExecuteFor(20, () -> fly.steer(steering(1.0, false, false)))
             .thenExecute(() -> helper.assertTrue(fly.onGround() && fly.position().distanceTo(start) < 0.3, "sama wstała"))
+            .thenExecute(() -> helper.assertTrue(Math.abs(fly.getYRot()) > 45.0F, "nie obraca się na ziemi"))
             .thenExecute(() -> fly.steer(steering(0.0, false, true)))
             .thenWaitUntil(() -> helper.assertTrue(!fly.onGround() && fly.getY() > start.y + 0.5, "nie wystartowała"))
             .thenExecute(() -> fly.steer(steering(0.0, true, false)))
