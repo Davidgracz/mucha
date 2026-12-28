@@ -2,7 +2,7 @@
 
 Mod NeoForge 21.1.268 lub nowszy dla Minecrafta 1.21.1. Daje Musze z Discorda ciało w grze. Potrzebują go serwer i każdy gracz.
 
-**Co już działa:** Mucha widzi graczy, potwory, ogień, noc i deszcz, a jej sieć wybiera, co robić: podlecieć do kogoś, zwiedzać, usiąść, zostać albo uciec. Czyta publiczny czat i odpowiada na nim. Karmienie, głaskanie i uderzenia zmieniają jej stosunek do gracza, a po połączeniu kont także do tej samej osoby na Discordzie. Gdy bot nie działa, siada i zasypia.
+**Co już działa:** Mucha widzi graczy, potwory, ogień, noc i deszcz, a jej sieć wybiera, co robić: podlecieć do kogoś, zwiedzać, usiąść, zostać albo uciec. Czyta publiczny czat i odpowiada w dymku nad głową, bez pisania na czacie. Karmienie, głaskanie i uderzenia zmieniają jej stosunek do gracza, a po połączeniu kont także do tej samej osoby na Discordzie. Gdy bot nie działa, siada i zasypia.
 Działa na VPS razem z botem. Wynik pomiaru obciążenia jest w [PLAN.md](PLAN.md).
 
 ## Budowanie
@@ -110,8 +110,8 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `look` z `seconds` | mod ma przez tyle sekund przysyłać `vision` |
 | `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff` | odczyt neuronów ruchu, ważny przez sekundę |
 | `link_code` z `player`, `code`; `linked` z `player`, `name` | wiadomość tylko dla tego gracza |
-| `say` z `text` | czat i dymek nad głową |
-| `bubble` z `text` | sam dymek: to, co Mucha mówi na kanale głosowym Discorda |
+| `say` z `text` | czat i dymek nad głową; bot go teraz nie używa |
+| `bubble` z `text` | sam dymek: odpowiedzi w grze i to, co Mucha mówi na kanale głosowym Discorda |
 
 Nieznane i niepoprawne są pomijane.
 

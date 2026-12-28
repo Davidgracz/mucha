@@ -910,7 +910,7 @@ Test: `python tests/decision_log_test.py`
 
 ## Most do Minecrafta
 
-Lokalne połączenie dla moda NeoForge 1.21.1. Mod jest opisany w `minecraft/README.md`, a plan w `minecraft/PLAN.md`. Mucha widzi, co dzieje się wokół niej w grze, jej sieć wybiera, co robić, a czat działa w obie strony. Gracze mogą ją karmić, głaskać i połączyć postać z kontem Discord (`!mucha mc KOD`, komenda dla każdego).
+Lokalne połączenie dla moda NeoForge 1.21.1. Mod jest opisany w `minecraft/README.md`, a plan w `minecraft/PLAN.md`. Mucha widzi, co dzieje się wokół niej w grze, jej sieć wybiera, co robić, a na czat Mucha odpowiada w dymku nad głową. Gracze mogą ją karmić, głaskać i połączyć postać z kontem Discord (`!mucha mc KOD`, komenda dla każdego).
 
 Domyślnie jest wyłączony. Żeby go włączyć:
 

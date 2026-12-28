@@ -780,7 +780,8 @@ class MinecraftMind:
 
     async def _say(self, text: str) -> bool:
         client = self.client
-        if not await client.minecraft.send("say", text=text):
+        # Sam dymek nad głową: "say" pisałoby też na ogólnym czacie serwera.
+        if not await client.minecraft.send("bubble", text=text):
             return False
         client._note_speech(WHERE)
         client._last_brain_action = f"MINECRAFT → {text[:80]}"

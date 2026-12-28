@@ -152,7 +152,7 @@ async def with_network(client, folder):
     bridge.sent.clear()
     for _ in range(3):
         await mind._hear({"id": ALA, "name": "Ala_Tajna", "text": "mucha co tam"})
-    assert [k for k, _ in bridge.sent] == ["say"] and 0 < len(bridge.sent[0][1]["text"]) <= 256
+    assert [k for k, _ in bridge.sent] == ["bubble"] and 0 < len(bridge.sent[0][1]["text"]) <= 256
     # sama z siebie: tylko gdy ktoś jest obok
     for players, expected in (([], 0), (NEAR, 1)):
         bridge.sent.clear()
