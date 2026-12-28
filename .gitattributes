@@ -1,0 +1,4 @@
+# Stałe końce linii: suma kontrolna kodu w badaniu na żywo musi być ta sama po przełączeniu brancha.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.mp3 binary

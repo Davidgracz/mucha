@@ -266,16 +266,19 @@ http://127.0.0.1:8765
 
 Panel pokazuje na żywo:
 
-- osobną zakładkę `/connectome` z funkcjonalnym grafem przepływu aktywności,
-- osobną zakładkę `/neuromap` z projekcją XY/XZ/YZ mózgu, heatmapą aktywnych regionów i inspektorem neuronów,
-- aktywne neurony, średnią i maksymalną aktywację,
-- readouty `speak/react/voice_join/voice_move/voice_leave/explore/stay`,
-- reward trace i tick runtime,
-- stan języka i voice,
-- ostatni bodziec oraz ostatnią akcję,
-- top aktywnych neuronów z `root_id` FlyWire,
-- aktywny backend obliczeń i nazwę urządzenia,
-- historię aktywności na wykresie.
+- „Teraz” (`/`): gdzie jest i co wybrała, z jakimi głosami sieci, wykres ostatnich 120 głosowań, pobudki, Chaser, zdarzenia, kanały, procesy i dzienniki,
+- „Obwody” (`/connectome`): neurony każdej czynności, najsilniejsze drogi do nich i graf aktywności,
+- „Mapa mózgu” (`/neuromap`): aktywne neurony i obszary w prawdziwych miejscach (z przodu, z góry, z boku),
+- „Słowa” (`/associations`): skojarzenia słów,
+- „Ludzie” (`/affinity`): relacje, pamięć ludzi w sieci i zasady,
+- „Pomiary” (`/details`): surowe liczby w zakładkach Kanały głosowe, Uczenie, Język i reakcje, Dźwięk, Mózg,
+- „Ustawienia” (`/config`).
+
+Każda czynność ma w całym panelu stały kolor. Motyw jasny lub ciemny przełącza się w nagłówku.
+
+Strony leżą w `mucha/web/`: wspólny szablon `layout.html`, styl `style.css`, skrypt `app.js`, opisy ustawień `settings.js` i po jednym pliku na stronę. `mucha/web_ui.py` składa je przy starcie, więc zmiana pliku wymaga restartu Muchy. Liczby większe niż 2^53 (ID Discorda, `root_id`) API wysyła jako tekst, bo JavaScript by je zaokrąglił.
+
+Test: `python tests/web_panel_test.py`
 
 Konfiguracja:
 
@@ -607,10 +610,9 @@ Jeżeli hasło nie jest ustawione, a host to `0.0.0.0`, aplikacja celowo wraca d
 
 Ścieżki:
 
-- `/` — Control Center: VPS, usługi, Chaser, voice, audio, connectome i logi,
-- `/details` — pełny rozbudowany dashboard kafelkowy ze szczegółami,
-- `/brain` — przekierowanie kompatybilności do `/details`,
-- `/api/overview` — JSON Control Center,
+- `/public` — podgląd bez logowania, bez osób, rozmów, kanałów i ustawień (`public_readonly_enabled`); mapa skojarzeń pokazuje słowa poznane na serwerach,
+- `/brain` — przekierowanie do `/connectome`,
+- `/api/overview` — JSON strony „Teraz”,
 - `/api/state` — pełny JSON Muchy,
 - `/logout` — wylogowanie.
 
@@ -653,7 +655,7 @@ Dashboard `/config` pozwala bez ręcznej edycji TOML:
 - zmieniać progi i siłę social learning,
 - ustawiać próg unikania użytkowników.
 
-Zmiany z zakładki Konfiguracja są zapisywane do `config.toml` i dla obsługiwanych opcji stosowane od razu.
+Zmiany z zakładki Ustawienia są zapisywane do `config.local.toml`. Na Windows działają od razu, bez restartu. Na Linuksie panel dodatkowo restartuje usługę `systemd`.
 
 
 ### Naturalne pozytywne sygnały
@@ -742,12 +744,12 @@ social:user-continued-conversation
 
 Jeśli użytkownik powie do Muchy wulgarną frazę odrzucającą albo zrobi to do 20 sekund po jej TTS, może to dać ujemny reward do śladu neuronalnego ostatniego TTS oraz obniżyć affinity. Powtarzanie słów/fraz z TTS i normalne kontynuowanie rozmowy mogą dać dodatni feedback.
 
-W `/details` jest kafel `Voice Recognition / STT` z ostatnią transkrypcją, użytkownikiem, językiem, pewnością i kolejką. Ustawienia STT są dostępne również w `/config`.
+W `/details`, w zakładce Dźwięk, jest część „Rozpoznawanie mowy” z ostatnią transkrypcją, użytkownikiem, językiem, pewnością i kolejką. Ustawienia STT są dostępne również w `/config`.
 
 
 ## Learning Since Startup
 
-Zakładka `/details` zawiera kafel `Learning Since Startup`, który zeruje się przy każdym uruchomieniu procesu i pokazuje zmiany od tego momentu.
+Strona `/details`, zakładka Uczenie, zawiera część „Nauka od uruchomienia”, która zeruje się przy każdym uruchomieniu procesu i pokazuje zmiany od tego momentu.
 
 Kafel mierzy:
 
@@ -773,7 +775,7 @@ Dashboard ma osobną zakładkę `/affinity`. Pokazuje na żywo:
 - aktualne wartości `Δ affinity`,
 - pozytywne i negatywne emoji,
 - frazy odrzucające wraz z severity,
-- progi `ZNAJOMY`, `LUBI` i `OMIJA`,
+- progi „zna”, „lubi” i „omija”,
 - aktualne relacje z użytkownikami,
 - bieżący `negative streak` i jego mnożnik,
 - ostatni sygnał społeczny.
@@ -875,3 +877,11 @@ Poza siecią zostają: zakazy i uprawnienia Discorda, komendy administratora, pr
 Nie mają już wpływu: `exploration_novelty_bonus`, `exploration_recent_penalty`, `exploration_temperature`, `exploration_min_candidates`, `chaser_escape_delay_max_seconds`, `reaction_candidate_sample`, `connectome_word_control_strength`.
 
 Test: `.venv\Scripts\python.exe tests\neural_decisions_test.py`. Pomiar na prawdziwej i potasowanej sieci: `symulacja/connectome/decyzje.py`.
+
+### Dziennik decyzji
+
+`[behavior] decision_log_enabled` zapisuje każdą decyzję do `state/decisions/decyzje-RRRRMMDD.jsonl`: czas, takt sieci, bodźce od poprzedniej decyzji, wyniki neuronów, wybór i przebieg (wpis `start` zawiera commit i sumy kontrolne). Rodzaje: `voice_action`, `option` (kanał, serwer), `speech`, `reaction`, `emoji`, `token`, `rare_burst`, `voice_result` (co naprawdę stało się na VC).
+
+Dziennik tylko obserwuje i nie zmienia wyborów ani stanu sieci. Nie zapisuje treści wiadomości, słów ani nazw osób, a identyfikatory zamienia na pseudonimy. To nie jest anonimizacja: plik `state/decisions/klucz-pseudonimow.bin` pozwala sprawdzić znane ID, więc nie wolno go udostępniać. Nie zapisuje też szumu sieci, więc przebiegu nie da się odtworzyć co do kroku.
+
+Test: `python tests/decision_log_test.py`

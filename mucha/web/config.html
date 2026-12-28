@@ -1,0 +1,69 @@
+<div class="page-head"><h1>Ustawienia</h1><p class="lead" id="intro">Zapis trafia do pliku config.local.toml. Każde pole ma pod spodem swoją nazwę z pliku.</p></div>
+<div class="row" style="margin-bottom:16px"><input class="search" id="search" type="search" placeholder="Szukaj, np. nagroda, próg, tts" aria-label="Szukaj ustawienia" style="flex:1 1 280px"></div>
+<div class="stack" id="sections"></div>
+<div class="savebar"><div><div id="status">Wczytuję ustawienia…</div><div class="note" id="dirty"></div></div><div class="row"><button id="reload" type="button">Cofnij zmiany</button><button class="primary" id="save" type="button" disabled>Zapisz</button></div></div>
+<style>
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px 26px}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}.field input:not([type=checkbox]){margin-top:auto;width:100%}.field label{font-weight:600}
+.field .mono{color:var(--ink2);overflow-wrap:anywhere}.field.changed label:before{content:"• ";color:var(--move)}.field .top{display:flex;justify-content:space-between;gap:12px}
+.hidden{display:none!important}.section>summary small{display:block;font-weight:400;color:var(--ink2);margin-top:2px}
+.channel{display:flex;gap:11px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.channel:first-child{border:0}.channel span{overflow-wrap:anywhere}
+.savebar{position:sticky;bottom:12px;margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px 20px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);padding:12px 16px;z-index:5}
+</style>
+<script>
+let state=null,baseline="",restarts=false;
+{{GROUPS}}
+const lists=[["text","Pomijane kanały tekstowe","discord.blocked_text_channel_ids"],["voice","Pomijane kanały głosowe","voice.blocked_voice_channel_ids"],["voice-guild","Serwery bez kanałów głosowych","voice.blocked_voice_guild_ids"]];
+const fieldId=(s,k)=>s+"-"+k;
+function field(sec,x){
+ const [k,label,type,step,min,max,hint]=x,v=(state[sec]||{})[k],id=fieldId(sec,k),find=(label+" "+sec+"."+k+" "+hint).toLowerCase(),code='<span class="mono">'+esc(sec+"."+k)+'</span>',note='<span class="note">'+esc(hint)+'</span>';
+ const input=type==="bool"?'<input id="'+id+'" type="checkbox" '+(v?"checked":"")+'>':type==="text"?'<input id="'+id+'" type="text" value="'+esc(v)+'">':'<input id="'+id+'" type="number" step="'+step+'" min="'+min+'" max="'+max+'" value="'+esc(v)+'">';
+ return '<div class="field" data-search="'+esc(find)+'">'+(type==="bool"?'<div class="top"><label for="'+id+'">'+esc(label)+'</label>'+input+'</div>'+code+note:'<label for="'+id+'">'+esc(label)+'</label>'+code+note+input)+'</div>';
+}
+function channelRow(kind,x,name,sub,on){const locked=kind==="text"&&x.hard_blocked;return '<label class="channel" data-search="'+esc((name+" "+sub).toLowerCase())+'"><input type="checkbox" data-'+kind+'="'+esc(x.id)+'" '+(on?"checked":"")+(locked?" disabled":"")+'><span>'+esc(name)+' <span class="dim">'+esc(sub)+(locked?" • NA SZTYWNO w config.toml":"")+'</span></span></label>'}
+function build(){
+ const rows={text:(state.channels?.text||[]).map(c=>channelRow("text",c,"#"+c.name,c.guild,c.blocked)),voice:(state.channels?.voice||[]).map(c=>channelRow("voice",c,c.name,c.guild,c.blocked)),"voice-guild":(state.guilds||[]).map(g=>channelRow("voice-guild",g,g.name,"",g.voice_blocked))};
+ $("sections").innerHTML=groups.map((g,i)=>'<details class="card section" '+(i?"":"open")+'><summary>'+esc(g.title)+'<small>'+esc(g.desc)+'</small></summary><div class="fields">'+g.fields.map(x=>field(g.section,x)).join("")+'</div></details>').join("")+lists.map(([k,t,c])=>'<details class="card section"><summary>'+t+'<small class="mono">'+c+'</small></summary>'+(rows[k].join("")||'<p class="empty">Brak.</p>')+'</details>').join("");
+ $("sections").oninput=markDirty;
+}
+function collect(){
+ const out={brain:{},language:{},behavior:{},voice:{}};
+ for(const g of groups)for(const [k,,type] of g.fields){const e=$(fieldId(g.section,k));if(e)out[g.section][k]=type==="bool"?e.checked:type==="text"?e.value:Number(e.value)}
+ /* ID zostają tekstem; blokady kanałów, których Mucha teraz nie widzi, też zostają. */
+ const ids=(q,k,saved)=>{const all=[...document.querySelectorAll("["+q+"]")],seen=new Set(all.map(x=>x.dataset[k]));return [...all.filter(x=>x.checked).map(x=>x.dataset[k]),...(saved||[]).map(String).filter(x=>!seen.has(x))]};
+ out.blocked_text_channel_ids=ids("data-text","text",state.discord?.blocked_text_channel_ids);out.blocked_voice_channel_ids=ids("data-voice","voice",state.blocked_voice_channel_ids);out.blocked_voice_guild_ids=ids("data-voice-guild","voiceGuild",state.blocked_voice_guild_ids);
+ return out;
+}
+function markDirty(){
+ if(!state)return;const b=JSON.parse(baseline),c=collect();let n=0,bad=0;
+ for(const g of groups)for(const [k,,type] of g.fields){const e=$(fieldId(g.section,k)),d=b[g.section][k]!==c[g.section][k];n+=d;e.closest(".field").classList.toggle("changed",d);if(d&&!e.checkValidity()&&!e.validity.stepMismatch||type==="number"&&e.value==="")bad++}
+ for(const k of ["blocked_text_channel_ids","blocked_voice_channel_ids","blocked_voice_guild_ids"])n+=JSON.stringify(b[k])!==JSON.stringify(c[k]);
+ $("save").disabled=!n||!!bad;$("dirty").textContent=bad?"Popraw pola poza dozwolonym zakresem.":n?"Niezapisane zmiany: "+n:"Brak niezapisanych zmian.";
+}
+function say(t,c){$("status").textContent=t;$("status").className=c||""}
+function search(){
+ const q=$("search").value.trim().toLowerCase();
+ document.querySelectorAll("[data-search]").forEach(e=>e.classList.toggle("hidden",!!q&&!e.dataset.search.includes(q)));
+ document.querySelectorAll(".section").forEach(s=>{const hit=!q||s.querySelector("[data-search]:not(.hidden)");s.classList.toggle("hidden",!hit);if(q&&hit)s.open=true});
+}
+async function load(){
+ state=await get("config");restarts=!!state.restarts;online(true);build();baseline=JSON.stringify(collect());markDirty();search();
+ $("save").textContent=restarts?"Zapisz i zrestartuj Muchę":"Zapisz";
+ $("intro").textContent="Zapis trafia do pliku config.local.toml"+(restarts?", a Mucha sama uruchamia się ponownie.":" i działa od razu, bez restartu Muchy.")+" Każde pole ma pod spodem swoją nazwę z pliku.";
+ say("Wczytano ustawienia.");
+}
+async function waitForRestart(){
+ say("Restartuję Muchę…");await new Promise(r=>setTimeout(r,1400));
+ for(let i=0;i<35;i++){try{if((await fetch("/health?restart="+Date.now(),{cache:"no-store"})).ok&&i>=2){await load();return say("Zapisano. Mucha wróciła z nowymi ustawieniami.","good")}}catch(e){}await new Promise(r=>setTimeout(r,900))}
+ say("Zapisano, ale Mucha nie wróciła. Sprawdź jej usługę na serwerze.","bad");
+}
+$("save").onclick=async()=>{
+ $("save").disabled=$("reload").disabled=true;say("Zapisuję…");
+ try{const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())}),d=await r.json();
+  if(!r.ok||!d.ok)throw new Error(d.error||"HTTP "+r.status);
+  const n=(d.changed||[]).length;if(d.restart?.scheduled)await waitForRestart();else{await load();say(n?"Zapisano zmian: "+n+". Już działają.":"Nic się nie zmieniło.","good")}
+ }catch(e){say("Nie zapisano: "+e.message,"bad")}finally{$("reload").disabled=false;markDirty()}
+};
+const start=()=>load().catch(e=>{online(false,e);say("Nie udało się wczytać ustawień: "+e.message,"bad")});
+$("reload").onclick=start;$("search").oninput=search;start();
+</script>

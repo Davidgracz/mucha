@@ -1,0 +1,61 @@
+<div class="page-head"><h1>Mapa mózgu</h1><p class="lead">Najbardziej pobudzone neurony w ich prawdziwych miejscach w mózgu muszki (FAFB v783).</p></div>
+<div class="row" style="margin-bottom:14px"><div class="seg" id="proj"><button data-proj="xy" class="on" type="button">z przodu</button><button data-proj="xz" type="button">z góry</button><button data-proj="yz" type="button">z boku</button></div>
+<div class="seg" id="role"></div><label class="row" style="gap:8px"><input id="regions-btn" type="checkbox" checked>obszary</label><label class="row" style="gap:8px"><input id="trail-btn" type="checkbox" checked>ślad aktywności</label></div>
+<div class="cols wide-left" style="margin-top:0">
+<div><div class="scope" id="map-wrap" style="height:clamp(300px,38vw,440px)"><canvas id="brain"></canvas><div class="tip" id="tip"></div></div><div class="dots" id="roles"></div><p class="note" id="map-note" style="margin-top:8px"></p>
+<section class="card" style="margin-top:16px"><header><h2 id="picked">Neuron</h2></header><div id="inspector"><p class="empty">Kliknij punkt na mapie, żeby zobaczyć, co to za neuron.</p></div></section></div>
+<div class="stack"><section class="card"><header><h2>Najaktywniejsze obszary</h2><button class="link" id="all-regions" type="button" hidden>pokaż wszystkie</button></header><div id="regions" style="max-height:380px;overflow:auto"></div></section>
+<section class="card"><header><h2 id="region-picked">Obszar</h2></header><div id="region-inspector"><p class="empty">Wybierz obszar z listy.</p></div></section></div></div>
+<script>
+const canvas=$("brain"),ctx=canvas.getContext("2d"),wrap=$("map-wrap"),tip=$("tip"),trail=new Map(),mouse={x:0,y:0,inside:false};
+let projection="xy",roleFilter="all",data=null,hover=null,selected=null,selectedRegion="";
+$("roles").innerHTML=roleLegend();
+$("role").innerHTML=[["all","wszystkie"],...Object.entries(ROLES)].map(([k,n])=>'<button type="button" data-role="'+k+'" class="'+(k==="all"?"on":"")+'">'+n+'</button>').join("");
+const regionOf=n=>data.region_source==="neuropil"?(n.primary_neuropil||"").trim():(n.cell_class||n.super_class||"").trim();
+const vis=n=>(roleFilter==="all"||n.role===roleFilter)&&(!selectedRegion||regionOf(n)===selectedRegion);
+/* Rozpiętość mózgu FAFB w µm (1-99 percentyl), żeby zachować proporcje. Oś y rośnie w dół, ku spodowi mózgu. */
+const SIZE={x:728,y:287,z:236},VIEW={xy:["x","y"],xz:["x","z"],yz:["z","y"]};
+function point(o,w,h){const [a,b]=VIEW[projection],s=Math.min((w-50)/SIZE[a],(h-60)/SIZE[b]);return {x:w/2+(clamp(num(o[a]),0,1)-.5)*SIZE[a]*s,y:h/2+(clamp(num(o[b]),0,1)-.5)*SIZE[b]*s}}
+function draw(){
+ requestAnimationFrame(draw);const r=wrap.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);if(!data)return;
+ ctx.fillStyle="rgba(170,190,184,.28)";for(const p0 of data.reference||[]){const p=point(p0,w,h);ctx.fillRect(p.x,p.y,1.4,1.4)}
+ if($("regions-btn").checked){const R=data.regions||[],max=Math.max(1e-4,...R.map(x=>num(x.score)));let k=0;
+  for(const g of R){if(selectedRegion&&g.name!==selectedRegion)continue;const p=point(g,w,h),q=clamp(num(g.score)/max,0,1),z=16+q*46,c=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,z);c.addColorStop(0,"rgba(223,231,228,"+(.05+q*.17)+")");c.addColorStop(1,"rgba(223,231,228,0)");ctx.fillStyle=c;ctx.beginPath();ctx.arc(p.x,p.y,z,0,7);ctx.fill();g._p=p;g._q=q}}
+ const N=(data.nodes||[]).filter(vis),max=Math.max(1e-4,...N.map(n=>Math.abs(num(n.activation))));hover=null;let near=196;
+ for(const n of N){const p=point(n,w,h),a=Math.abs(num(n.activation)),q=a/max,o=trail.get(n.id)||a;ctx.fillStyle=ctx.strokeStyle=ROLE_COLORS[n.role]||ROLE_COLORS.internal;
+  if($("trail-btn").checked&&o>a+.015){ctx.globalAlpha=.4;ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,6+(o-a)*30,0,7);ctx.stroke()}
+  ctx.globalAlpha=.45+.5*q;mark(ctx,n.role,p.x,p.y,2.2+q*2.6);ctx.fill();ctx.globalAlpha=1;
+  if(!n.real_position){ctx.strokeStyle="#d28e05";ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,7,0,7);ctx.stroke()}
+  if(selected&&selected.id===n.id){ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,10,0,7);ctx.stroke()}
+  if(mouse.inside){const d=(mouse.x-p.x)**2+(mouse.y-p.y)**2;if(d<near){near=d;hover=n}}}
+ if($("regions-btn").checked){const used=[];ctx.font="12px 'Segoe UI',system-ui";ctx.textAlign="left";for(const g of (data.regions||[]).slice().sort((a,b)=>num(b.score)-num(a.score))){if(!g._p||selectedRegion&&g.name!==selectedRegion)continue;const tw=ctx.measureText(g.name).width,x=g._p.x-tw/2,y=g._p.y;if(used.length>13||used.some(u=>x<u[0]+u[2]+6&&x+tw+6>u[0]&&Math.abs(y-u[1])<15))continue;used.push([x,y,tw]);ctx.lineWidth=3;ctx.strokeStyle="#101413";ctx.strokeText(g.name,x,y);ctx.fillStyle="#c9d6d1";ctx.fillText(g.name,x,y)}}
+ canvas.style.cursor=hover?"pointer":"";
+ if(hover){tip.style.display="block";tip.style.left=clamp(mouse.x+14,4,w-230)+"px";tip.style.top=clamp(mouse.y+14,4,h-90)+"px";tip.innerHTML="<b>"+esc(hover.primary_type||hover.cell_class||hover.super_class||"bez nazwy")+"</b><br>"+(ROLES[hover.role]||"")+", "+esc(hover.primary_neuropil||"obszar nieznany")+"<br>aktywność "+signed(hover.activation,4)}else tip.style.display="none";
+}
+function ripple(){for(const n of data.nodes||[])trail.set(n.id,Math.max(Math.abs(num(n.activation)),(trail.get(n.id)||0)*.94));for(const [k,v] of trail)v<.015?trail.delete(k):trail.set(k,v*.985)}
+function regions(){
+ const R=data.regions||[];$("all-regions").hidden=!selectedRegion;
+ put("regions",R.slice(0,20).map(r=>'<button type="button" class="choice '+(r.name===selectedRegion?"on":"")+'" data-region="'+esc(r.name)+'">'+meter(esc(r.name),r.mean_abs,{note:nfmt(r.active_count)+" z "+nfmt(r.total)+" pobudzonych",text:f(r.mean_abs,2)})+'</button>').join(""));
+ document.querySelectorAll("[data-region]").forEach(b=>b.onclick=()=>{selectedRegion=selectedRegion===b.dataset.region?"":b.dataset.region;regions()});
+ const r=R.find(x=>x.name===selectedRegion);put("region-picked",r?esc(r.name):"Obszar");
+ if(!r){put("region-inspector",'<p class="empty">'+(selectedRegion?"Ten obszar nie jest teraz wśród najaktywniejszych.":"Wybierz obszar z listy.")+'</p>');return}
+ put("region-inspector",'<dl class="pairs"><div><dt>Średnia / największa aktywność</dt><dd>'+f(r.mean_abs,3)+' / '+f(r.max_abs,3)+'</dd></div><div><dt>Najczęstsze typy</dt><dd>'+((r.dominant_types||[]).map(x=>esc(x.name)+" ("+nfmt(x.count)+")").join(", ")||"nieopisane")+'</dd></div></dl><h3 style="margin-top:16px">Zgodność z głosami czynności</h3>'+((r.readout_correlations||[]).length?table(["Czynność","#Korelacja"],r.readout_correlations.map(x=>'<tr><td>'+key(x.action)+'</td><td class="n">'+signed(x.correlation)+'</td></tr>')):'<p class="note">Za mało pomiarów, pojawi się po kilku sekundach.</p>')+'<p class="note" style="margin:8px 0 16px">Z '+nfmt(r.correlation_samples)+' pomiarów od otwarcia mapy. Zmieniają się razem, ale to nie dowód, że jedno wywołuje drugie.</p><h3>Najaktywniejsze neurony</h3>'+table(["Typ","Przekaźnik","root_id","#Aktywność"],(r.top_neurons||[]).map(n=>'<tr><td>'+esc(n.primary_type||"—")+'</td><td>'+esc(n.nt_type||"—")+'</td><td class="mono">'+esc(n.id)+'</td><td class="n">'+signed(n.activation,3)+'</td></tr>')));
+}
+function inspect(){
+ const n=selected;if(!n)return;put("picked",esc(n.primary_type||n.sub_class||n.cell_class||n.super_class||"Neuron bez nazwy"));
+ const sh=(n.neuropils||[]).map(x=>meter(esc(x.name),x.share,{text:pct(x.share)})).join(""),ef=n.system_actions||[];
+ put("inspector",'<dl class="facts small">'+facts([["root_id",'<span class="mono">'+esc(n.id)+'</span>'],["Rodzaj",ROLES[n.role]||"—"],["Aktywność",signed(n.activation,4)],["Ślad uczenia",f(n.eligibility,4)],["Klasa",esc([n.super_class,n.cell_class,n.sub_class].filter(Boolean).join(", ")||"—")],["Strona / kierunek",esc((n.side||"—")+" / "+(n.flow||"—"))],["Przekaźnik",esc(n.nt_type||"—")],["Położenie",n.real_position?"prawdziwe":"przybliżone"]])+'</dl><div class="cols"><div><h3>Gdzie ma połączenia</h3>'+(sh?'<div class="meters">'+sh+'</div>':'<p class="note">Brak danych.</p>')+'</div><div><h3>Na które czynności wpływa wprost</h3>'+(ef.length?table(["Czynność","#Siła"],ef.map(x=>'<tr><td>'+key(x.name)+'</td><td class="n">'+f(x.strength,4)+'</td></tr>')):'<p class="note">Nie łączy się bezpośrednio z neuronami żadnej czynności.</p>')+'</div></div>');
+}
+document.querySelectorAll("[data-proj]").forEach(b=>b.onclick=()=>{projection=b.dataset.proj;document.querySelectorAll("[data-proj]").forEach(x=>x.className=x===b?"on":"");run()});
+document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{roleFilter=b.dataset.role;document.querySelectorAll("[data-role]").forEach(x=>x.className=x===b?"on":"")});
+$("all-regions").onclick=()=>{selectedRegion="";regions()};
+canvas.addEventListener("pointermove",e=>{const r=canvas.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;mouse.inside=true});canvas.addEventListener("pointerleave",()=>mouse.inside=false);
+canvas.addEventListener("click",e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let b=196,n=null;for(const q of (data&&data.nodes||[]).filter(vis)){const p=point(q,r.width,r.height),d=(p.x-x)**2+(p.y-y)**2;if(d<b){b=d;n=q}}if(n){selected=n;inspect()}});
+function render(p){
+ data=p.brain_map||{};ripple();regions();
+ put("map-note","Pokazano "+(data.nodes||[]).length+" z "+nfmt(data.active_abs_gt_0_1)+" pobudzonych neuronów. Szare punkty to zarys mózgu. Prawdziwe położenie zna "+pct(data.coordinate_coverage)+" neuronów"+(data.coordinate_mode==="real"?".":"; pozostałe są rozmieszczone umownie.")+(data.region_source==="neuropil"?" Obszary: "+nfmt(data.neuropil_labels)+" nazwanych neuropili FlyWire.":" Obszary: klasy komórek, bo brakuje danych o neuropilach."));
+ if(selected){const n=(data.nodes||[]).find(x=>x.id===selected.id);if(n){selected=n;inspect()}}
+}
+addEventListener("resize",()=>fit(canvas,wrap));fit(canvas,wrap);draw();
+const run=poll(()=>"neuromap?projection="+projection,render,1500);
+</script>

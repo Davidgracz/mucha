@@ -1,0 +1,30 @@
+<div class="page-head"><h1>Ludzie</h1><p class="lead">Kogo Mucha lubi, kogo omija i skąd to się bierze. Skala od −1 do +1.</p></div>
+<section class="card"><header><h2>Relacje</h2><input id="find" type="search" placeholder="Szukaj osoby" aria-label="Szukaj osoby"></header><div id="users"></div><p class="note" id="thresholds" style="margin-top:12px"></p></section>
+<section class="card"><header><div><h2>Pamięć ludzi w sieci</h2><p class="note" id="neural-memory-note"></p></div></header><div id="neural-users"></div></section>
+<section class="card"><header><h2>Ostatni sygnał od ludzi</h2></header><div id="last-social"></div></section>
+<div class="cols">
+<section class="card"><header><h2>Co poprawia relację</h2></header><div id="positive"></div></section>
+<section class="card"><header><h2>Co psuje relację</h2></header><div id="negative"></div></section></div>
+<section class="card"><header><h2>Skutki i wyjątki</h2></header><div id="effects"></div></section>
+<section class="card"><header><div><h2>Odrzucające słowa</h2><p class="note">Liczą się tylko skierowane do Muchy: w odpowiedzi, po jej imieniu albo tuż po jej wypowiedzi na kanale głosowym.</p></div></header><div id="phrases"></div></section>
+<script>
+let state=null;
+const rules=x=>table(["Zdarzenie","Warunek","#Zmiana"],(x||[]).map(r=>'<tr><td>'+esc(r.event)+'</td><td class="dim">'+esc(r.condition||"—")+'</td><td class="n">'+signed(r.delta,3)+'</td></tr>'));
+function render(d){
+ state=d||state;d=state;if(!d)return;
+ const r=d.affinity_rules||{},t=r.thresholds||{},st=r.negative_streak||{},q=$("find").value.trim().toLowerCase(),set=d.social_settings||{};
+ const who=(d.user_affinities||[]).filter(u=>!q||String(u.display_name||u.user_id).toLowerCase().includes(q)).sort((a,b)=>num(b.affinity)-num(a.affinity));
+ const status=a=>a<=num(t.avoid)?'<span class="bad">omija</span>':a>=num(t.liked)?"lubi":a>=num(t.familiar)?"zna":"obojętna";
+ put("users",table(["Osoba","Stosunek","#Wynik","#Miłe reakcje","#Niemiłe reakcje","#Seria niemiłych"],who.map(u=>'<tr><td>'+esc(u.display_name||u.user_id)+'</td><td>'+status(num(u.affinity))+'</td><td class="n">'+signed(u.affinity)+'</td><td class="n">'+num(u.positive_reactions)+'</td><td class="n">'+num(u.negative_reactions)+'</td><td class="n">'+(num(u.negative_streak)?Math.round(u.negative_streak)+" (×"+f(u.negative_multiplier)+")":"0")+'</td></tr>'),q?"Nikt taki nie jest zapamiętany.":"Mucha nikogo jeszcze nie zna."));
+ put("thresholds","Zna od "+signed(t.familiar)+", lubi od "+signed(t.liked)+", omija od "+signed(t.avoid)+".");
+ put("neural-memory-note",set.neural_social_memory_enabled?"Wynik łączy zwykły licznik z pamięcią w neuronach. Udział sieci rośnie z dojrzałością wspomnienia, najwyżej do "+pct(set.neural_affinity_weight)+".":"Wyłączona: działa tylko zwykły licznik.");
+ put("neural-users",table(["Osoba","#Z sieci","#Z licznika","#Razem","#Dojrzałość","#Udział sieci","#Neurony (osoba + pamięć)","#Zmienione połączenia","#Aktywność","Ostatnio pobudzona","Najsilniejsza zmiana"],who.filter(u=>u.neural_memory).slice(0,20).map(u=>{const m=u.neural_memory,e=(m.top_edges||[])[0];
+  return '<tr><td>'+esc(u.display_name||u.user_id)+'</td><td class="n">'+signed(u.neural_affinity)+'</td><td class="n">'+signed(u.legacy_affinity)+'</td><td class="n"><b>'+signed(u.effective_affinity??u.affinity)+'</b></td><td class="n">'+pct(u.neural_maturity)+'</td><td class="n">'+pct(u.neural_weight)+'</td><td class="n">'+num(m.identity_neurons)+" + "+num(m.memory_neurons)+'</td><td class="n">'+num(m.learned_synapses)+' (śr. '+tiny(m.mean_abs_synaptic_delta)+')</td><td class="n">'+f(m.memory_activity,3)+'</td><td>'+(m.last_activation_age==null?"—":dur(m.last_activation_age)+" temu")+'</td><td class="mono">'+(e?esc(e.source)+" → "+esc(e.target)+" "+signed(e.delta,3):"—")+'</td></tr>'}),"Sieć nie ma jeszcze wspomnień o ludziach."));
+ put("positive",rules(r.positive));put("negative",rules(r.negative));
+ put("effects",'<dl class="pairs"><div><dt>Kogo omija</dt><dd>'+(r.avoid_effects||[]).map(esc).join("; ")+'</dd></div><div><dt>Podczas pościgu</dt><dd>'+esc(r.chaser_exception||"—")+'</dd></div><div><dt>Przerwa między zmianami</dt><dd>na plus '+dur(r.positive_cooldown_seconds)+', na minus '+dur(r.negative_cooldown_seconds)+'</dd></div><div><dt>Seria niemiłych zdarzeń</dt><dd>każde kolejne +'+f(st.step)+', najwyżej ×'+f(st.max_multiplier)+', w ciągu '+dur(st.window_seconds)+'</dd></div></dl>');
+ put("phrases",table(["Słowa","#Siła","#Zmiana"],(r.verbal_rejections||[]).map(x=>'<tr><td>'+esc(x.phrase)+'</td><td class="n">'+f(x.severity)+'</td><td class="n">'+signed(x.delta,3)+'</td></tr>')));
+ const s=d.social_debug||{};
+ put("last-social",s.user_name?'<dl class="facts small">'+facts([["Osoba",esc(s.user_name)],["Zdarzenie",esc(s.event||"—")],["Szczegół",esc(s.detail||"—")],["Zmiana",signed(s.amount,3)],["Stosunek po zmianie",signed(s.affinity,3)],["Z sieci",signed(s.neural_affinity,3)],["Z licznika",signed(s.legacy_affinity,3)],["Dojrzałość",pct(s.neural_maturity)]])+'</dl>':'<p class="empty">Od uruchomienia nikt nie dał jej sygnału.</p>');
+}
+$("find").oninput=()=>render();poll("state",render,2000);
+</script>

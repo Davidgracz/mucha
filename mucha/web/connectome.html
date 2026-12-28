@@ -1,0 +1,75 @@
+<div class="page-head"><h1>Obwody</h1><p class="lead">Które neurony stoją za każdą czynnością i jaką drogą dociera do nich sygnał. Wybierz czynność.</p></div>
+<div class="seg" id="picker" style="margin-bottom:16px"></div>
+<section class="card" id="biological-circuits" style="margin-top:0"></section>
+<section class="card"><header><div><h2>Najsilniejsze drogi do tej czynności</h2><p class="note">Od neuronu czuciowego do wyjściowego, po prawdziwych połączeniach FAFB. „Nauka” to zmiana wagi, której Mucha sama się nauczyła.</p></div></header><div id="path-meta" class="note"></div><div id="path-list"></div></section>
+<section class="card"><header><div><h2>Pobudzone neurony i ich połączenia</h2><p class="note">Układ jest umowny: wejścia po lewej, wyjścia po prawej. Większy znak to silniejsza aktywność.</p></div>
+<div class="seg"><button id="follow-off" type="button">Stały wybór</button><button id="follow-btn" type="button">Zawsze najaktywniejsze</button></div></header>
+<div class="scope" id="graph-wrap"><canvas id="net"></canvas><div class="where" style="left:12px">czuciowe</div><div class="where" style="right:12px">wyjściowe</div><div class="tip" id="tip"></div></div>
+<div class="dots" id="roles"></div><p class="note" id="graph-note" style="margin-top:8px"></p>
+<details style="margin-top:12px"><summary class="note">Najaktywniejsze jako tabela</summary><div id="node-table"></div></details></section>
+<div class="cols"><section class="card"><header><div><h2>Neuromodulatory</h2><p class="note" id="neuromod-status"></p></div></header><dl class="pairs" id="neuromod"></dl></section>
+<section class="card"><header><h2>Stan sieci</h2></header><dl class="pairs" id="net-state"></dl></section></div>
+<script>
+const canvas=$("net"),ctx=canvas.getContext("2d"),wrap=$("graph-wrap"),tip=$("tip"),graphNodes=new Map(),graphEdges=new Map(),layout={},mouse={x:0,y:0,inside:false};
+let followActivity=localStorage.getItem("mucha-connectome-follow")==="1",selectedAction=localStorage.getItem("mucha-connectome-action")||"voice_move",pathSnap=null,pathAt=0,state={},hover=null;
+if(!ACTIONS[selectedAction])selectedAction="voice_move";
+$("roles").innerHTML=roleLegend()+'<span><i style="--c:none;border:2px solid var(--ink)"></i>na wybranej drodze</span>';
+function target(n,w,h){const a=hash(n.id),b=hash(n.id+"x");
+ return n.role==="sensory"?{x:w*(.05+.15*a),y:h*(.1+.8*b)}:n.role==="output"?{x:w*(.82+.13*a),y:h*(.1+.8*b)}:n.role==="modulatory"?{x:w*(.35+.3*a),y:h*(.08+.2*b)}:{x:w*(.28+.45*a),y:h*(.27+.64*b)}}
+function visualWithSelectedPath(v,p){
+ const nodes=(v.nodes||[]).map(n=>({...n})),edges=(v.edges||[]).map(e=>({...e})),N=new Map(nodes.map(n=>[String(n.id),n])),E=new Map(edges.map(e=>[e.source+">"+e.target,e]));
+ for(const path of ((p&&p.paths)||[]).slice(0,2)){
+  for(const n of path.nodes||[]){const id=String(n.id);if(N.has(id))N.get(id).path=true;else{const x={...n,id,role:n.role||"internal",path:true};nodes.push(x);N.set(id,x)}}
+  for(const e of path.edges||[]){const k=e.source+">"+e.target;if(E.has(k))E.get(k).path=true;else{const x={source:String(e.source),target:String(e.target),weight:num(e.effective_weight||e.base_weight),importance:Math.max(.001,num(e.importance)),path:true};edges.push(x);E.set(k,x)}}
+ }return {nodes,edges}}
+function ingest(map,list,id){const now=new Set(list.map(id));for(const [k,e] of map)if(!now.has(k))e.to=0;for(const x of list){const k=id(x),o=map.get(k);if(o){o.v=x;o.to=1}else map.set(k,{v:x,a:0,to:1})}}
+function draw(){
+ requestAnimationFrame(draw);const r=wrap.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);
+ for(const m of [graphNodes,graphEdges])for(const [k,e] of m){e.a+=(e.to-e.a)*.08;if(!e.to&&e.a<.02){m.delete(k);if(m===graphNodes)delete layout[k]}}
+ for(const [id,e] of graphNodes){const t=target(e.v,w,h),p=layout[id]||(layout[id]={...t});p.x+=(t.x-p.x)*.05;p.y+=(t.y-p.y)*.05}
+ let max=1e-4;for(const e of graphEdges.values())max=Math.max(max,num(e.v.importance));const t=performance.now()/1000;
+ for(const {v:e,a:al} of graphEdges.values()){
+  const a=layout[e.source],b=layout[e.target],S=graphNodes.get(e.source),D=graphNodes.get(e.target);if(!a||!b||!S||!D)continue;
+  const q=clamp(num(e.importance)/max,0,1),o=al*Math.min(S.a,D.a),rgb=e.path?"240,246,244":"120,140,134";
+  ctx.strokeStyle="rgba("+rgb+","+o*(e.path?.75:.12+q*.4)+")";ctx.lineWidth=(e.path?1.8:.7)+q*1.6;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  // Direction arrow: grot przy neuronie, który odbiera sygnał.
+  if(q>.08||e.path){const g=Math.atan2(b.y-a.y,b.x-a.x),x=b.x-Math.cos(g)*11,y=b.y-Math.sin(g)*11,s=4+q*2;ctx.fillStyle="rgba("+rgb+","+o*.8+")";ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-Math.cos(g-.5)*s,y-Math.sin(g-.5)*s);ctx.lineTo(x-Math.cos(g+.5)*s,y-Math.sin(g+.5)*s);ctx.fill()}
+  if(Math.abs(num(S.v.activation))>.05&&q>.07){const z=(t*(.15+.4*q)+hash(e.source+e.target))%1;ctx.globalAlpha=o*.8;ctx.fillStyle=ROLE_COLORS[S.v.role]||ROLE_COLORS.internal;ctx.beginPath();ctx.arc(a.x+(b.x-a.x)*z,a.y+(b.y-a.y)*z,1.6+q,0,7);ctx.fill();ctx.globalAlpha=1}
+ }
+ hover=null;
+ for(const [id,{v:n,a:al}] of graphNodes){const p=layout[id],q=4+Math.min(8,Math.abs(num(n.activation))*9);ctx.globalAlpha=al;ctx.fillStyle=ROLE_COLORS[n.role]||ROLE_COLORS.internal;mark(ctx,n.role,p.x,p.y,q);ctx.fill();ctx.strokeStyle="#101413";ctx.lineWidth=2;ctx.stroke();
+  if(n.path){ctx.strokeStyle="#f0f6f4";ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(p.x,p.y,q+5,0,7);ctx.stroke()}ctx.globalAlpha=1;if(mouse.inside&&Math.hypot(mouse.x-p.x,mouse.y-p.y)<q+8)hover=n}
+ if(hover){const p=layout[hover.id];tip.style.display="block";tip.style.left=clamp(p.x+16,6,w-220)+"px";tip.style.top=clamp(p.y+16,6,h-110)+"px";tip.innerHTML="<b>"+esc(hover.id)+"</b><br>"+(ROLES[hover.role]||"")+"<br>aktywność "+signed(hover.activation,4)+"<br>ślad uczenia "+f(hover.eligibility,4)+"<br>zmiana pobudliwości "+signed(hover.bias,5)}else tip.style.display="none";
+}
+canvas.addEventListener("pointermove",e=>{const r=canvas.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;mouse.inside=true});canvas.addEventListener("pointerleave",()=>mouse.inside=false);
+function circuit(){
+ const p=(((state.diag||{}).action_pools)||{})[selectedAction]||{},adaptive=String(p.mode||"").startsWith("adaptive"),sc=(state.scores||{})[selectedAction];
+ put("picker",Object.keys(ACTIONS).map(k=>'<button type="button" data-a="'+k+'" class="'+(k===selectedAction?"on":"")+'">'+esc(act(k))+'</button>').join(""));
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>selectAction(b.dataset.a));
+ put("biological-circuits",'<header><h2>'+key(selectedAction)+'</h2><span class="note mono">'+selectedAction+'</span></header><div class="meters">'+meter("Głos sieci",sc,{color:COLORS[selectedAction],text:f(sc,3)})+'</div><p style="margin:14px 0">'+(adaptive?"Ta czynność nie ma odpowiednika u prawdziwej muchy. Steruje nią obwód, którego Mucha się nauczyła.":String(p.mode||"").startsWith("annotated")?"Zaczyna się od opisanych typów neuronów zstępujących muszki: "+((p.seed_types||[]).map(x=>esc(x.name)+" ("+x.count+")").join(", ")||"bez nazwy")+".":"Nie znaleziono opisanych neuronów, więc użyto zastępczej grupy.")+'</p><dl class="facts small">'+facts([[adaptive?"Neurony wejściowe":"Neurony startowe",nfmt(p.seed_count)+(!adaptive&&p.external_seed_count?" ("+p.external_seed_count+" poza wyjściowymi)":"")],["Neurony wyjściowe",nfmt(p.pool_size)],["Średnia aktywność",f(p.mean_abs_activation,3)],["Największa",f(p.max_abs_activation,3)]])+'</dl>'+((p.top_seed_activity||[]).length?'<details style="margin-top:14px"><summary class="note">Najaktywniejsze z nich</summary>'+table(["Typ","root_id","#Aktywność"],p.top_seed_activity.map(x=>'<tr><td>'+esc(x.type)+'</td><td class="mono">'+esc(x.root_id)+'</td><td class="n">'+signed(x.activation,3)+'</td></tr>'))+'</details>':""));
+}
+function selectAction(a){selectedAction=a;localStorage.setItem("mucha-connectome-action",a);pathAt=0;pathSnap=null;put("path-list",'<p class="empty">Szukam dróg…</p>');put("path-meta","");circuit();run()}
+function paths(p){
+ if(!p||p.action!==selectedAction)return;
+ if(p.error){put("path-meta","");put("path-list",'<p class="empty">'+esc(p.error)+'</p>');return}
+ put("path-meta",nfmt(p.complete_paths)+" z "+(p.paths||[]).length+" pokazanych dróg zaczyna się od neuronu czuciowego. Szukano do "+num(p.max_depth)+" połączeń wstecz.");
+ put("path-list",(p.paths||[]).map(x=>'<div class="path">'+(x.nodes||[]).map((n,i)=>{const e=(x.edges||[])[i];return '<div><b>'+esc(n.type||n.neuropil||"bez nazwy")+'</b><br><span class="dim">'+(ROLES[n.role]||"")+', '+signed(n.activation,2)+'</span><br><span class="mono dim">'+esc(n.id)+'</span></div>'+(e?'<em>→<br>waga '+f(e.effective_weight,3)+(Math.abs(num(e.learned_delta))>1e-9?'<br><b>nauka '+signed(e.learned_delta,4)+'</b>':'')+'</em>':"")}).join("")+'</div>').join("")||'<p class="empty">Nie widać teraz drogi w tym zasięgu. Połączenia mogą być dłuższe albo chwilowo słabe.</p>');
+}
+function mode(){$("follow-btn").className=followActivity?"on":"";$("follow-off").className=followActivity?"":"on"}
+$("follow-btn").onclick=()=>{followActivity=true;localStorage.setItem("mucha-connectome-follow","1");mode();run()};$("follow-off").onclick=()=>{followActivity=false;localStorage.setItem("mucha-connectome-follow","0");mode();run()};
+function render(v){
+ if(v.action_path){pathSnap=v.action_path;pathAt=Date.now()}
+ const g=visualWithSelectedPath(v,pathSnap);ingest(graphNodes,g.nodes,n=>n.id);ingest(graphEdges,g.edges,e=>e.source+">"+e.target);paths(pathSnap);
+ put("graph-note","Widać "+nfmt(v.selected_neurons)+" ze "+nfmt(v.total_neurons)+" neuronów i "+nfmt(v.selected_edges)+" połączeń między nimi; "+nfmt(v.isolated_neurons)+" bez widocznego połączenia. "+(followActivity?"Wybór zmienia się na bieżąco.":"Nowy wybór co "+dur(v.stable_window_seconds)+"."));
+ put("node-table",table(["root_id","Rodzaj","#Aktywność","#Zmiana pobudliwości"],(v.nodes||[]).slice().sort((a,b)=>Math.abs(b.activation)-Math.abs(a.activation)).slice(0,12).map(n=>'<tr><td class="mono">'+esc(n.id)+'</td><td>'+(ROLES[n.role]||"")+'</td><td class="n">'+signed(n.activation,4)+'</td><td class="n">'+signed(n.bias,5)+'</td></tr>')));
+}
+function brain(s){
+ state=s;circuit();const d=s.diag||{},m=d.neuromodulation||{},row=([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>',lv=x=>f((x||{}).level,4)+' <span class="dim">('+nfmt((x||{}).neurons)+' neuronów)</span>';
+ put("neuromod-status",m.enabled?"Zmieniają działanie całej sieci naraz.":"Wyłączone w ustawieniach.");
+ put("neuromod",[["Dopamina: tempo nauki",lv(m.dopamine)],["Serotonina: stabilność",lv(m.serotonin)],["Oktopamina: pobudzenie",lv(m.octopamine)],["Mnożnik nauki",f(m.plasticity_gain,3)],["Mnożnik przewodzenia",f(m.effective_gain,3)],["Wygaszanie / szum",f(m.effective_leak,3)+" / "+f(m.effective_noise,4)]].map(row).join(""));
+ put("net-state",[["Neurony",nfmt(d.neurons)],["Połączenia",nfmt(d.connections)],["Pobudzone (|a| > 0,1)",nfmt(d.active_abs_gt_0_1)],["Średnia aktywność",f(d.mean_abs,4)],["Połączenia zmienione nauką",nfmt(d.learned_synapses)],["Ślad nagrody",signed(d.reward_trace,3)],["Kroki sieci",nfmt(d.ticks)]].map(row).join(""));
+}
+addEventListener("resize",()=>fit(canvas,wrap));fit(canvas,wrap);mode();circuit();draw();
+poll("state",brain,1500);
+const run=poll(()=>"connectome?follow="+(followActivity?1:0)+(Date.now()-pathAt>2500?"&action="+encodeURIComponent(selectedAction):""),render,1200);
+</script>

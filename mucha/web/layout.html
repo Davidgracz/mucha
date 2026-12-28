@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pl" data-public="{{PUBLIC}}" data-refresh="__REFRESH__" data-history="__HISTORY__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🪰</text></svg>">
+<script>try{const t=localStorage.getItem("mucha-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+<a class="mark" href="{{HOME}}">Mucha</a>
+<nav class="nav" aria-label="Strony panelu">{{NAV}}</nav>
+<div class="tools"><span id="conn" role="status">łączę…</span><button class="link" id="theme" type="button">motyw</button>{{SESSION}}</div>
+</div></div>
+<main><div class="wrap">
+{{BODY}}
+</div></main>
+</body></html>

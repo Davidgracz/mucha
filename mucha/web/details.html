@@ -1,0 +1,102 @@
+<div class="page-head"><h1>Pomiary</h1><p class="lead">Surowe liczby do sprawdzania i badań. Nazwy w kodzie zostają po angielsku, żeby dało się je znaleźć w programie.</p></div>
+<div class="row" style="margin-bottom:16px"><div class="seg" id="tabs"></div><a class="note" href="/api/state">Dane jako JSON</a><a class="note" href="/public">Widok publiczny</a></div>
+<div id="guilds" style="margin-bottom:16px"></div>
+<div data-tab="glos" class="stack">
+ <section class="card"><header><h2>Decyzja głosowa</h2><span class="note" id="v-where"></span></header><p id="v-reason" style="margin-bottom:16px"></p><div class="meters" id="v-scores"></div><dl class="facts small" id="v-decision" style="margin-top:18px"></dl></section>
+ <div class="cols"><section class="card"><header><h2>Pobudki i wabiki</h2></header><dl class="pairs" id="v-drives"></dl></section>
+ <section class="card"><header><h2>Przewidywanie i wspomnienia</h2></header><dl class="pairs" id="v-memory"></dl></section></div>
+ <section class="card"><header><h2>Ostatnie epizody</h2></header><div id="v-episodes"></div></section>
+ <section class="card"><header><h2>Kanały</h2></header><div id="v-channels"></div></section>
+ <section class="card"><header><h2>Identyfikatory</h2></header><dl class="pairs mono" id="v-ids"></dl></section>
+</div>
+<div data-tab="uczenie" class="stack">
+ <section class="card"><header><div><h2>Nagrody i kary</h2><p class="note">Ostatnie zdarzenia: powyżej zera nagroda, poniżej kara.</p></div></header><div id="rewards"></div></section>
+ <section class="card"><header><div><h2>Ślad nagrody</h2><p class="note">Od otwarcia tej strony.</p></div></header><div id="trace"></div></section>
+ <section class="card"><header><div><h2>Co zmieniła ostatnia nagroda</h2><p class="note" id="learn-note"></p></div></header><dl class="facts small" id="learn"></dl><div id="impact" style="margin-top:14px"></div></section>
+ <section class="card"><header><h2>Nauka od uruchomienia</h2></header><dl class="facts small" id="session"></dl></section>
+ <div class="cols"><section class="card"><header><div><h2>Zmiany pobudliwości neuronów</h2><p class="note">Liczba neuronów z danym przesunięciem. Neurony bez zmian są pominięte.</p></div></header><div id="hist"></div><dl class="pairs" id="plastic"></dl></section>
+ <section class="card"><header><h2>Najbardziej zmienione neurony</h2></header><div id="changed"></div></section></div>
+ <section class="card"><header><h2>Za co może dostać nagrodę</h2></header><div id="context"></div></section>
+</div>
+<div data-tab="jezyk" class="stack">
+ <div class="cols" style="margin-top:0"><section class="card"><header><h2>Język</h2></header><dl class="pairs" id="lang"></dl></section>
+ <section class="card"><header><h2>Reakcje emoji</h2></header><dl class="pairs" id="react"></dl></section></div>
+ <section class="card"><header><h2>Najlepiej utrwalone słowa</h2></header><div id="words"></div></section>
+</div>
+<div data-tab="dzwiek" class="stack">
+ <div class="cols" style="margin-top:0"><section class="card"><header><h2>Mówienie na kanale</h2></header><dl class="pairs" id="audio"></dl></section>
+ <section class="card"><header><h2>Rozpoznawanie mowy</h2></header><dl class="pairs" id="stt"></dl></section></div>
+</div>
+<div data-tab="mozg" class="stack">
+ <section class="card"><header><h2>Stan sieci</h2><span class="note" id="source"></span></header><dl class="facts" id="brain"></dl></section>
+ <section class="card"><header><div><h2>Średnia aktywność</h2><p class="note">Od otwarcia tej strony.</p></div></header><div id="activity"></div></section>
+ <section class="card"><header><h2>Głosy wszystkich czynności</h2></header><div class="meters" id="all-scores"></div></section>
+ <section class="card"><header><h2>Najbardziej pobudzone neurony</h2></header><div id="top"></div><p class="note" style="margin-top:10px">Numer to root_id z FlyWire.</p></section>
+ <section class="card"><header><h2>Historia zdarzeń</h2></header><ul class="log" id="history"></ul></section>
+</div>
+<script>
+const TABS={glos:"Kanały głosowe",uczenie:"Uczenie",jezyk:"Język i reakcje",dzwiek:"Dźwięk",mozg:"Mózg"},maxHistory=Number(document.documentElement.dataset.history)||180,past=[];
+let tab=TABS[location.hash.slice(1)]?location.hash.slice(1):"glos",state=null;
+$("tabs").innerHTML=Object.entries(TABS).map(([k,n])=>'<a href="#'+k+'">'+n+'</a>').join("");
+function show(){document.querySelectorAll("[data-tab]").forEach(x=>x.hidden=x.dataset.tab!==tab);document.querySelectorAll("#tabs a").forEach(x=>x.className=x.hash==="#"+tab?"on":"");$("guilds").hidden=tab!=="glos";if(state)render()}
+addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(TABS[k]){tab=k;show()}});
+const pairs=r=>r.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>').join("");
+const T=v=>v===true?"tak":v===false?"nie":esc(v??"—")||"—";
+const each=(o,fn)=>Object.entries(o||{}).map(([k,x])=>esc(act(k))+" "+fn(x)).join(", ")||"—";
+function voice(s){
+ const v=guildPicker(s.voice_debug||[],render);if(!v){put("v-reason","Brak danych. Jeśli kanały głosowe są wyłączone w ustawieniach, ta część nie działa.");return}
+ const bd=v.brain_decision||{},c=bd.candidates||{};
+ put("v-where",esc(v.current||"poza kanałami")+" • decyduje "+(v.connectome_voice_control?"sieć":"reguła progowa"));
+ put("v-reason","<b>"+esc(v.decision||"—")+"</b> "+esc(v.reason||""));
+ put("v-scores",["stay","voice_move","voice_leave","voice_join"].map(k=>meter(esc(act(k)),(v.scores||{})[k],{color:COLORS[k],text:f((v.scores||{})[k],4),note:k in c?(k===bd.action?"wygrało":""):"niemożliwe w tej chwili"})).join(""));
+ put("v-decision",facts([["Wybór",key(bd.action)],["Drugie miejsce",bd.runner_up&&bd.runner_up!=="none"?key(bd.runner_up)+" "+f(bd.runner_up_score,3):"—"],["Przewaga",f(bd.margin,4)],["Rozstrzygnięcie remisu",esc(bd.tie_break||"niepotrzebne")],["Poparcie przy remisie",each(bd.tie_evidence,x=>f((x||{}).support,4))],[v.current?"Czas na kanale":"Czas poza kanałem",v.current?dur(v.dwell_elapsed)+" z "+dur(v.maximum_dwell_seconds):dur(v.outside_seconds)],["Musi jeszcze zostać",v.current?dur(v.dwell_remaining):"—"],["Osoby w zasięgu",num(v.available_humans)],["Kroki sieci na bodziec",num(v.motivation_propagation_steps)]]));
+ put("v-drives",pairs([["Potrzeba towarzystwa",pct(v.social_drive_level)],["Zmęczenie ludźmi",pct(v.social_fatigue_level)],["Znudzenie kanałem",pct(v.habituation_level)+", tłumi "+pct(v.habituation_suppression)],["Ciekawość",pct(v.exploration_drive_level)],["Zasięg pobudek w sieci",each(v.homeostasis_guided,x=>f((x||{}).reach_max,3))],
+  ["Kanał z możliwą nagrodą",esc(v.reward_opportunity_channel||"brak")],["Siła wabika",f(v.reward_opportunity_effective_strength)+" (podstawa "+f(v.reward_opportunity_strength)+", jeszcze "+dur(v.reward_opportunity_remaining)+")"],["Droga wabika",esc(v.reward_opportunity_guided_mode||"—")+", neuronów "+num(v.reward_opportunity_guided_neurons)],["Zasięg wabika: średni / największy",f(v.reward_opportunity_guided_reach_mean,4)+" / "+f(v.reward_opportunity_guided_reach_max,4)],["Nagroda znaleziona",v.reward_opportunity_found?signed(v.reward_opportunity_reward,3):"nie"],["Kara za zignorowanie wabika",v.reward_opportunity_stay_punished?f(v.reward_opportunity_stay_punish_amount,3):"nie"],["Droga towarzyska",esc(v.social_drive_guided_mode||"—")+", neuronów "+num(v.social_drive_guided_neurons)],["Nagroda za wejście do ludzi",f(v.social_join_reward,3)],["Kara za siedzenie samotnie",v.social_drive_stay_punished?f(v.social_drive_stay_punish_amount,3):"nie"],
+  ["Zagrożenie",pct(v.threat_level)+", siła "+f(v.threat_magnitude,3)],["Zasiedzenie",v.current?dur(v.overstay_seconds)+(v.overstay_punished?", kara "+f(v.overstay_punish_amount):""):"—"],["Chaser",v.chaser_active?"goni, alarm jeszcze "+dur(v.chaser_remaining):"spokój"],["Cel ucieczki",esc(v.escape_target||"—")]]));
+ put("v-memory",pairs([["Spodziewana nagroda",signed(v.predicted_reward,3)],["Błąd przewidywania",v.prediction_error==null?"—":signed(v.prediction_error,4)],["Korekta wysłana do sieci",signed(v.prediction_correction_applied,4)],["Spodziewane wartości",each(v.prediction_expected,x=>signed(x))],["Wspomnienie wysłane do sieci",each(v.episodic_recall,x=>f((x||{}).magnitude)+" / "+f((x||{}).reach_max,3))],["Zapamiętane epizody",nfmt(v.episodic_memory_size)],["Wyuczone przewidywania",nfmt(v.episodic_prediction_count)],["Zapis na dysku",v.episodic_persistent?"tak":"nie"]]));
+ put("v-episodes",table(["Godzina","Czynność","Miejsce","Osoby","#Spodziewane","#Dostała","#Błąd","Powód"],(v.episodic_recent||[]).slice(-8).reverse().map(e=>'<tr><td>'+clock(e.time)+'</td><td>'+key(e.action)+'</td><td>'+esc(e.channel_name||"poza kanałami")+'</td><td>'+esc((e.user_names||[]).join(", ")||"nikt")+'</td><td class="n">'+signed(e.predicted_reward,3)+'</td><td class="n">'+signed(e.actual_reward,3)+'</td><td class="n">'+signed(e.prediction_error,3)+'</td><td class="dim">'+esc(e.source||"")+'</td></tr>'),"Brak epizodów."));
+ put("v-channels",table(["Kanał","#Osoby","#Skojarzenie","#Głos sieci","#Nowość","Ostatnia wizyta","Stan"],(v.channels||[]).map(c=>'<tr class="'+(c.current?"on":"")+'"><td>'+esc(c.name)+'</td><td class="n">'+num(c.humans)+'</td><td class="n">'+f(c.affinity,3)+'</td><td class="n">'+f(c.exploration_score,3)+'</td><td class="n">'+(c.novelty==null?"—":pct(c.novelty))+'</td><td>'+(c.visit_age==null?"—":dur(c.visit_age)+" temu")+'</td><td>'+esc(c.eligible?"dostępny":c.status)+'</td></tr>')));
+ put("v-ids",pairs([["prediction_context",esc(v.prediction_context||"—")],["prediction_scene_key",esc(v.prediction_scene_key||"—")],["episodic_database",esc(v.episodic_database||"—")],["chaser_id",esc(v.chaser_id||"—")],["effective_move_score",f(v.effective_move_score,3)],["effective_move_margin",f(v.effective_move_margin,3)],["neural tie-break",esc(bd.tie_break||"—")]]));
+}
+function learning(s){
+ const l=s.learning_debug||{},x=s.learning_since_start||{},d=s.diag||{},R=s.reward_history||[];
+ const box=$("rewards"),w=box.clientWidth||600,h=170,m=Math.max(.001,...R.map(e=>Math.abs(e.amount))),z=h/2-8,bw=clamp((w-50)/Math.max(1,R.length)-2,2,18);
+ put("rewards",R.length?'<div class="chart"><svg height="'+h+'" role="img" aria-label="Nagrody i kary"><text x="0" y="14">+'+f(m,3)+'</text><text x="0" y="'+(z+4)+'">0</text><text x="0" y="'+(2*z)+'">−'+f(m,3)+'</text><line x1="50" x2="'+w+'" y1="'+z+'" y2="'+z+'" stroke="var(--line2)"/>'+R.map((e,i)=>{const q=Math.max(1,Math.abs(e.amount)/m*(z-8));return '<rect x="'+(50+i*(bw+2)).toFixed(1)+'" y="'+(e.amount>=0?z-q:z).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+q.toFixed(1)+'" fill="'+(e.amount>=0?"#338ced":"#eb6263")+'"><title>'+clock(e.time)+" "+esc(act(e.action))+" "+signed(e.amount,4)+" "+esc(e.source||"")+'</title></rect>'}).join("")+'</svg></div><details style="margin-top:8px"><summary class="note">Pokaż jako tabelę</summary>'+table(["Godzina","Czynność","#Wartość","Powód"],R.slice().reverse().slice(0,40).map(e=>'<tr><td>'+clock(e.time)+'</td><td>'+key(e.action)+'</td><td class="n">'+signed(e.amount,4)+'</td><td class="dim">'+esc(e.source||"")+'</td></tr>'))+'</details>':'<p class="empty">Od uruchomienia nie było nagród ani kar.</p>');
+ lineChart("trace",{t:past.map(p=>p.t),series:[{name:"ślad nagrody",color:"var(--stay)",v:past.map(p=>p.r)}],zero:1,min:.05,h:170,fmt:v=>signed(v,4)});
+ put("learn-note",l.action||l.amount?"Czynność: "+esc(act(l.action))+", wartość "+signed(l.amount,4)+".":"Czekam na pierwszą nagrodę.");
+ put("learn",facts([["Zmienione neurony",nfmt(l.changed_neurons)],["Zmienione połączenia",nfmt(l.changed_synapses)],["Największa zmiana neuronu",tiny(l.max_delta)],["Średnia zmiana neuronu",tiny(l.mean_delta)],["Największa zmiana połączenia",tiny(l.synaptic_max_delta)]]));
+ put("impact",table(["Czynność","#Przed","#Po","#Różnica"],Object.keys(ACTIONS).map(k=>'<tr><td>'+key(k)+'</td><td class="n">'+f((l.before||{})[k],4)+'</td><td class="n">'+f((l.after||{})[k],4)+'</td><td class="n">'+signed((l.impact||{})[k],5)+'</td></tr>')));
+ const t=x.top_changed_neuron;
+ put("session",facts([["Czas",dur(x.uptime_seconds)],["Nagrody i kary",nfmt(x.reward_events)+" ("+num(x.positive_reward_events)+" i "+num(x.negative_reward_events)+")"],["Suma nagród",signed(x.positive_reward_total,3)],["Suma kar",signed(x.negative_reward_total,3)],["Zmienione neurony",nfmt(x.unique_neurons_changed)],["Poprawki pobudliwości",nfmt(x.bias_update_operations)],["Średnia / największa zmiana",tiny(x.bias_mean_abs_delta)+" / "+tiny(x.bias_max_abs_delta)],["Najbardziej zmieniony",t?esc(t.root_id)+" ("+signed(t.delta,4)+", teraz "+signed(t.current_bias,4)+")":"—"],["Nowe wiadomości",nfmt(x.language_messages)],["Nowe znaki",nfmt(x.language_chars)],["Nowe słowa",nfmt(x.language_word_vocab)],["Nowe użycia słów",nfmt(x.language_word_tokens)],["Nowe trójki słów",nfmt(x.language_word_trigrams)],["Nowe przejścia znaków",nfmt(x.language_transitions)],["Usłyszane wypowiedzi",nfmt(x.voice_transcripts)]]));
+ const H=d.bias_hist||{},n=(H.counts||[]).map(num),e=H.edges||[],hw=$("hist").clientWidth||400,top=Math.max(1,...n),b=Math.min(24,hw/Math.max(1,n.length)-2),off=(hw-(b+2)*n.length)/2;
+ put("hist",n.length?'<div class="chart"><svg height="150" role="img" aria-label="Rozkład zmian pobudliwości">'+n.map((q,i)=>{const y=q?Math.max(2,q/top*110):0;return '<rect x="'+(off+i*(b+2)).toFixed(1)+'" y="'+(125-y).toFixed(1)+'" width="'+b.toFixed(1)+'" height="'+y.toFixed(1)+'" fill="var(--ink2)"><title>'+signed(e[i],2)+" do "+signed(e[i+1],2)+": "+nfmt(q)+'</title></rect>'}).join("")+'<line x1="0" x2="'+hw+'" y1="125" y2="125" stroke="var(--line2)"/><text x="'+off+'" y="143">'+signed(e[0],2)+'</text><text x="'+hw/2+'" y="143" text-anchor="middle">0</text><text x="'+(hw-off)+'" y="143" text-anchor="end">'+signed(e.at(-1),2)+'</text></svg></div>':"");
+ put("plastic",pairs([["Bardziej pobudliwe",nfmt(d.bias_positive)],["Mniej pobudliwe",nfmt(d.bias_negative)],["Średnia (ze znakiem / bez)",tiny(d.bias_mean)+" / "+tiny(d.bias_mean_abs)],["Największa",tiny(d.bias_max_abs)],["Zmienione połączenia",nfmt(d.learned_synapses)],["Zmiana połączenia: średnia / największa",tiny(d.synaptic_mean_abs)+" / "+tiny(d.synaptic_max_abs)]]));
+ put("changed",table(["root_id","#Zmiana","#Aktywność"],(l.top_changed||[]).slice(0,10).map(q=>'<tr><td class="mono">'+esc(q.root_id)+'</td><td class="n">'+signed(q.delta,5)+'</td><td class="n">'+signed(q.activation,4)+'</td></tr>'),"Jeszcze nic się nie zmieniło."));
+ put("context",table(["Serwer","Czynność","Szczegół","Kiedy"],(s.guild_learning_context||[]).map(q=>'<tr><td>'+esc(q.guild||q.guild_id)+'</td><td>'+key(q.action)+'</td><td>'+esc(q.detail||"—")+'</td><td>'+dur(Date.now()/1000-num(q.time))+' temu</td></tr>'),"Jeszcze żadna."));
+}
+function language(s){
+ const l=s.language_diag||{},c=l.connectome_word_control_last||{},r=s.reaction_debug||{};
+ put("lang",pairs([["Gotowa pisać",T(!!s.language_ready)],["Sposób tworzenia",esc(l.mode||"—")],["Ostatnio użyty",esc(l.last_generator||"—")],["Przeczytane wiadomości",nfmt(l.messages)],["Znaki (różne)",nfmt(s.language_tokens)+" ("+nfmt(s.language_unique)+")"],["Przejścia znaków",nfmt(l.transitions)],["Znane słowa",nfmt(l.word_vocab)],["Pary / trójki słów",nfmt(l.word_bigrams)+" / "+nfmt(l.word_trigrams)],["Sieć wybiera słowa",l.connectome_word_control_ready?"tak":"jeszcze nie, od "+nfmt(l.connectome_word_control_min_vocab)+" słów"],["Ostatnio ocenione słowa",nfmt(c.evaluated)+", średnio "+f(c.mean_score,3)],["Waga świeżych słów",f(l.word_recent_boost)],["Szansa modelu słów",pct(l.word_model_probability)],["Z dawnej pamięci",nfmt(l.legacy_bootstrap_chars)+" znaków, "+nfmt(l.legacy_bootstrap_items)+" wpisów"]]));
+ put("react",pairs([["Wynik",esc(r.decision||"—")],["Głos / próg",f(r.score,3)+" / "+f(r.threshold,3)],["Emoji",esc(r.emoji||"—")],["Pod czym",esc(r.target||"—")],["Przerwa jeszcze",dur(r.cooldown_remaining)],["Emoji w puli",nfmt(r.pool_total)],["Ostatnio ocenione",nfmt(r.candidates_evaluated)],["Najwyższe głosy",(r.top_candidates||[]).slice(0,6).map(x=>esc(x.emoji)+" "+f(x.score,3)).join(", ")||"—"]]));
+ put("words",table(["Słowo","#Potwierdzenia","#Osoby","#Nagroda"],(s.word_feedback||[]).slice(0,20).map(w=>'<tr><td>'+esc(w.word)+'</td><td class="n">'+nfmt(w.confirmations)+'</td><td class="n">'+nfmt(w.unique_users)+'</td><td class="n">'+f(w.reward)+'</td></tr>'),"Jeszcze żadne."));
+}
+function sound(s){
+ const a=s.audio_debug||{},t=s.stt_debug||{},err=e=>e?'<span class="bad">'+esc(e)+'</span>':"brak";
+ put("audio",pairs([["Stan",esc(a.status||"—")],["Etap",esc(a.stage||"—")],["Gdzie",esc((a.guild||"—")+" / "+(a.channel||"—"))],["Tekst",esc(a.text||"—")],["Plik",esc(a.file||"—")+" ("+bytes(a.file_size)+")"],["Odtwarzanie",T(a.playing)],["Połączenie",T(a.connected)],["Wyciszona / ogłuszona / stłumiona",T(!!a.server_muted)+" / "+T(!!a.server_deafened)+" / "+T(!!a.suppressed)],["FFmpeg",esc(a.ffmpeg||"—")],["Błąd",err(a.error)]]));
+ put("stt",pairs([["Stan",esc(t.status||"—")+(t.enabled===false?" (wyłączone)":"")],["Model",esc([t.model,t.device,t.compute_type].filter(Boolean).join(", "))],["Gdzie",esc((t.guild||"—")+" / "+(t.channel||"—"))],["Kto",esc(t.user||"—")],["Tekst",esc(t.text||"—")],["Długość",f(t.duration,1)+" s"],["Język / pewność",esc(t.language||"—")+" / "+(t.language_probability==null?"—":pct(t.language_probability))],["W kolejce",num(t.pending)],["Błąd",err(t.error)]]));
+}
+function brain(s){
+ const d=s.diag||{};
+ put("source",esc(s.source||""));
+ put("brain",facts([["Neurony",nfmt(d.neurons)],["Połączenia",nfmt(d.connections)],["Pobudzone (|a| > 0,1)",nfmt(d.active_abs_gt_0_1)],["Średnia aktywność",f(d.mean_abs,4)],["Największa",f(d.max_abs,4)],["Ślad nagrody",signed(d.reward_trace,4)],["Kroki sieci",nfmt(d.ticks)],["Liczy na",esc((d.backend||"")+" "+(d.device||""))],["Stan",s.paused?"pauza":"pracuje"]]));
+ lineChart("activity",{t:past.map(p=>p.t),series:[{name:"średnia aktywność",color:"var(--stay)",v:past.map(p=>p.m)}],min:.02,h:180,fmt:v=>f(v,4)});
+ put("all-scores",Object.keys(ACTIONS).map(k=>meter(esc(act(k)),(s.scores||{})[k],{color:COLORS[k],text:f((s.scores||{})[k],4)})).join(""));
+ put("top",table(["root_id","#Aktywność"],(s.top_neurons||[]).map(x=>'<tr><td class="mono">'+esc(x[0])+'</td><td class="n">'+signed(x[1],5)+'</td></tr>')));
+ put("history",(s.action_history||[]).slice().reverse().map(x=>'<li><time>'+clock(x.time)+'</time><span><b>'+esc(x.kind)+'</b> '+esc(x.detail||"")+' <span class="dim">'+esc(x.guild||"")+'</span></span></li>').join("")||'<li class="empty">Brak zdarzeń.</li>');
+}
+function render(s){
+ if(s){state=s;const d=s.diag||{};past.push({t:Date.now()/1000,r:num(d.reward_trace),m:num(d.mean_abs)});while(past.length>maxHistory)past.shift()}
+ ({glos:voice,uczenie:learning,jezyk:language,dzwiek:sound,mozg:brain})[tab](state);
+}
+show();poll("state",render,Number(document.documentElement.dataset.refresh)||1000);
+</script>

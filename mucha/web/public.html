@@ -1,0 +1,10 @@
+<section class="say"><h1 id="say">Łączę się z Muchą…</h1><p>Publiczny podgląd bez logowania. Nie pokazuje osób, rozmów, kanałów, ustawień ani dziennika.</p></section>
+<section class="card"><header><div><h2>Głosy sieci</h2><p class="note">Aktywność neuronów wyjściowych każdej czynności, od 0 do 1.</p></div></header><div class="meters" id="actions"></div></section>
+<section class="card"><header><h2>Mózg i język</h2></header><dl class="facts" id="facts"></dl></section>
+<script>
+poll("state",s=>{const d=s.diag||{},l=s.language_diag||{},x=Object.entries(s.scores||{}).sort((a,b)=>b[1]-a[1]);
+ put("say",s.paused?"Mucha ma pauzę.":x.length?"Najsilniejszy sygnał w sieci Muchy: "+pick(x[0][0])+".":"Mucha czeka na pierwszy bodziec.");
+ put("actions",Object.keys(ACTIONS).map(k=>meter(esc(act(k)),(s.scores||{})[k],{color:COLORS[k]})).join(""));
+ put("facts",facts([["Neurony",nfmt(d.neurons)],["Połączenia",nfmt(d.connections)],["Pobudzone neurony",nfmt(d.active_abs_gt_0_1)],["Kroki sieci",nfmt(d.ticks)],["Zna słów",nfmt(l.word_vocab)],["Ślad nagrody",signed(d.reward_trace,3)]]));
+},1500);
+</script>

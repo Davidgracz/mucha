@@ -364,20 +364,20 @@ def main():
             neuro = b.neuro_map_snapshot(80, "xy")
         assert neuro["history_samples"] >= 10
         assert neuro["regions"][0]["correlation_samples"] >= 10
-        assert "Fly Brain Neuro-map" in NEUROMAP_HTML
-        assert "/api/neuromap" in NEUROMAP_HTML
-        assert "Runtime correlation" in NEUROMAP_HTML
-        assert "FOLLOW ACTIVITY" in CONNECTOME_HTML
-        assert "Action Circuits • biology + learned" in CONNECTOME_HTML
+        assert "Mapa mózgu" in NEUROMAP_HTML
+        assert '"neuromap?projection="' in NEUROMAP_HTML
+        assert "to nie dowód, że jedno wywołuje drugie" in NEUROMAP_HTML
+        assert "follow-btn" in CONNECTOME_HTML
+        assert "external_seed_count" in CONNECTOME_HTML
         assert "biological-circuits" in CONNECTOME_HTML
-        assert "connected-outputs" in CONNECTOME_HTML
-        assert "isolated-nodes" in CONNECTOME_HTML
+        assert "selected_edges" in CONNECTOME_HTML
+        assert "isolated_neurons" in CONNECTOME_HTML
         assert "Direction arrow" in CONNECTOME_HTML
-        assert "Neuromodulation v2" in CONNECTOME_HTML
-        assert "neuromod-da" in CONNECTOME_HTML
-        assert "Path Inspector" in CONNECTOME_HTML
-        assert "voice-social-drive" in CONNECTOME_HTML
-        assert "voice-reward-opportunity" in CONNECTOME_HTML
+        assert "Neuromodulatory" in CONNECTOME_HTML
+        assert "m.dopamine" in CONNECTOME_HTML
+        assert "Najsilniejsze drogi do tej czynności" in CONNECTOME_HTML
+        assert "social_drive_level" in HTML and "social_drive_level" in OVERVIEW_HTML
+        assert "reward_opportunity_effective_strength" in HTML
         assert "path-list" in CONNECTOME_HTML
         assert "selectAction" in CONNECTOME_HTML
         assert "&action=" in CONNECTOME_HTML
@@ -417,7 +417,7 @@ def main():
         assert "overstay_punish_interval_seconds" in CONFIG_HTML
         assert "threat_ramp_seconds" in CONFIG_HTML
         assert "threat_magnitude" in CONFIG_HTML
-        assert "Social Neural Memory" in AFFINITY_HTML
+        assert "Pamięć ludzi w sieci" in AFFINITY_HTML
         assert "neural-users" in AFFINITY_HTML
         assert 'const out={brain:{},language:{},behavior:{},voice:{}};' in CONFIG_HTML
         bot_source = (ROOT / "mucha" / "discord_bot.py").read_text(
@@ -459,9 +459,9 @@ def main():
         assert "NA SZTYWNO" in CONFIG_HTML
         assert "\\n  [\"connectome_word_control_enabled\"" not in CONFIG_HTML
         assert "Mucha — publiczny podgląd" in PUBLIC_OVERVIEW_HTML
-        assert "/api/public/state" in PUBLIC_OVERVIEW_HTML
+        assert 'data-public="1"' in PUBLIC_OVERVIEW_HTML
         assert "Mapa skojarzeń Muchy" in ASSOCIATIONS_HTML
-        assert "/api/associations" in ASSOCIATIONS_HTML
+        assert 'poll("associations"' in ASSOCIATIONS_HTML
 
         assoc = b.word_association_snapshot(
             ["siema", "mucha", "ciebie", "spacer"],

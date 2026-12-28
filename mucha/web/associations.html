@@ -1,0 +1,55 @@
+<div class="page-head"><h1>Słowa</h1><p class="lead">Mapa skojarzeń Muchy. Im grubsza linia, tym mocniej grupy neuronów dwóch słów są ze sobą połączone.</p></div>
+<div class="row" style="margin-bottom:14px"><label class="row" style="gap:8px">Słów <input id="node-limit" type="range" min="8" max="28" value="18"><output id="node-limit-out">18</output></label>
+<label class="row" style="gap:8px">Połączeń <input id="edge-limit" type="range" min="6" max="50" value="16"><output id="edge-limit-out">16</output></label>
+<label class="row" style="gap:8px"><input id="labels-all" type="checkbox" checked>wszystkie podpisy</label><button id="reset-layout" type="button">Rozłóż od nowa</button></div>
+<div class="cols wide-left" style="margin-top:0">
+<div><div class="scope" id="wrap"><canvas id="canvas"></canvas><div class="tip" id="tip"></div></div>
+<div class="dots"><span><i style="--c:#7d8f98"></i>samo połączenie w mózgu</span><span><i style="--c:#338ced"></i>wzmocnione nauką</span><span><i style="--c:#eb6263"></i>osłabione nauką</span></div><p class="note" id="counts" style="margin-top:8px"></p></div>
+<div class="stack"><section class="card"><header><h2 id="picked">Wybierz słowo</h2><button class="link" id="clear-selection" type="button" hidden>wyczyść</button></header><div id="inspector"></div></section>
+<section class="card"><header><h2>Najsilniejsze skojarzenia</h2></header><div id="assoc"></div></section></div></div>
+<script>
+const canvas=$("canvas"),ctx=canvas.getContext("2d"),wrap=$("wrap"),tip=$("tip"),points=new Map();
+let raw={},data={nodes:[],edges:[]},hover=null,sel=null,mouse={x:-9999,y:-9999},nodeLimit=18,edgeLimit=16,epoch=0;
+const edgeRGB=e=>num(e.learned)>.1?"51,140,237":num(e.learned)<-.1?"235,98,99":"125,143,152";
+const rad=n=>9+12*num(n.salience);
+function rebuild(){
+ const E=(raw.edges||[]).slice().sort((a,b)=>num(b.weight)-num(a.weight)),score=new Map((raw.nodes||[]).map(n=>[n.id,2.2*num(n.salience)+1.1*num(n.brain_score)]));
+ E.forEach((e,i)=>{const q=(1-i/Math.max(1,E.length))*num(e.weight);for(const k of [e.source,e.target])score.set(k,(score.get(k)||0)+q)});
+ const nodes=(raw.nodes||[]).slice().sort((a,b)=>score.get(b.id)-score.get(a.id)).slice(0,nodeLimit),ids=new Set(nodes.map(n=>n.id));
+ data={nodes,edges:E.filter(e=>ids.has(e.source)&&ids.has(e.target)).slice(0,edgeLimit)};
+ const r=wrap.getBoundingClientRect(),R=Math.min(r.width,r.height)*.38;
+ nodes.forEach((n,i)=>{if(points.has(n.id))return;const a=2*Math.PI*(i/nodes.length+hash(n.id+"|"+epoch)*.14),g=i<8?.54:.9;points.set(n.id,{x:r.width/2+Math.cos(a)*R*g,y:r.height/2+Math.sin(a)*R*g,vx:0,vy:0})});
+ for(const k of [...points.keys()])if(!ids.has(k))points.delete(k);
+ if(sel&&!ids.has(sel))sel=null;panel();
+}
+function panel(){
+ const n=data.nodes.find(x=>x.id===sel);$("clear-selection").hidden=!n;put("picked",n?"„"+esc(n.id)+"”":"Wybierz słowo");
+ put("inspector",n?'<dl class="pairs">'+[["Głos sieci",f(n.brain_score,3)],["Ważność",f(n.salience,3)],["Aktywność",f(n.activation,4)],["Zmiana z nauki",signed(n.plastic_bias,5)],["Nagroda",f(n.language_reward)],["Użyte razy",nfmt(n.count)],["Neurony (wejście + wyjście)",num(n.sensory_neurons)+" + "+num(n.output_neurons)]].map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join("")+'</dl>':'<p class="empty">Kliknij słowo na mapie, żeby zobaczyć tylko jego skojarzenia.</p>');
+ put("assoc",table(["Para","#Siła","#W mózgu","#Z nauki"],data.edges.filter(e=>!sel||e.source===sel||e.target===sel).slice(0,14).map(e=>'<tr><td>'+esc(e.source)+' – '+esc(e.target)+'</td><td class="n">'+f(e.weight,3)+'</td><td class="n">'+f(e.structural,3)+'</td><td class="n">'+signed(e.learned,3)+'</td></tr>'),sel?"To słowo nie ma tu widocznych skojarzeń. Zwiększ liczbę połączeń.":"Mucha nie zna jeszcze dość słów."));
+ put("counts","Widać "+data.nodes.length+" z "+nfmt(raw.node_count)+" słów i "+data.edges.length+" z "+nfmt(raw.edge_count)+" połączeń.");
+}
+function draw(){
+ requestAnimationFrame(draw);const r=wrap.getBoundingClientRect(),N=data.nodes,P=k=>points.get(k);
+ for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P(N[i].id),b=P(N[j].id),dx=b.x-a.x||.1,dy=b.y-a.y,d=Math.sqrt(Math.max(180,dx*dx+dy*dy)),q=5200/(d*d)+(d<110?(110-d)*.045:0);a.vx-=dx/d*q;a.vy-=dy/d*q;b.vx+=dx/d*q;b.vy+=dy/d*q}
+ for(const e of data.edges){const a=P(e.source),b=P(e.target),dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy)),q=(d-150-70*(1-num(e.weight)))*(.00065+.0015*num(e.weight));a.vx+=dx*q;a.vy+=dy*q;b.vx-=dx*q;b.vy-=dy*q}
+ for(const n of N){const p=P(n.id);p.vx=(p.vx+(r.width/2-p.x)*.0006)*.82;p.vy=(p.vy+(r.height/2-p.y)*.0006)*.82;p.x=clamp(p.x+p.vx,64,r.width-64);p.y=clamp(p.y+p.vy,26,r.height-44)}
+ const near=sel&&new Set([sel,...data.edges.filter(e=>e.source===sel||e.target===sel).flatMap(e=>[e.source,e.target])]);
+ ctx.clearRect(0,0,r.width,r.height);
+ for(const e of data.edges){const a=P(e.source),b=P(e.target),on=!sel||e.source===sel||e.target===sel;ctx.strokeStyle="rgba("+edgeRGB(e)+","+(on?.35+.6*num(e.weight):.08)+")";ctx.lineWidth=on?1+5*num(e.weight):.6;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ hover=null;const all=$("labels-all").checked,big=new Set(N.slice().sort((a,b)=>num(b.salience)-num(a.salience)).slice(0,8).map(n=>n.id));
+ for(const n of N){const p=P(n.id),q=rad(n);if(Math.hypot(mouse.x-p.x,mouse.y-p.y)<q+7)hover=n;const on=!near||near.has(n.id);
+  ctx.globalAlpha=on?1:.18;ctx.fillStyle=sel===n.id?"#fff":"rgb("+[1,1.12,1.1].map(k=>Math.round((60+130*clamp(num(n.brain_score),0,1))*k)).join(",")+")";ctx.beginPath();ctx.arc(p.x,p.y,q,0,7);ctx.fill();
+  if(all||big.has(n.id)||near&&near.has(n.id)||hover===n){ctx.font="600 13px 'Segoe UI',system-ui";ctx.textAlign="center";ctx.lineWidth=4;ctx.strokeStyle="#101413";ctx.strokeText(n.id,p.x,p.y+q+15);ctx.fillStyle="#eaf1ee";ctx.fillText(n.id,p.x,p.y+q+15)}ctx.globalAlpha=1}
+ canvas.style.cursor=hover?"pointer":"";
+ if(hover){const p=P(hover.id);tip.style.display="block";tip.innerHTML="<b>"+esc(hover.id)+"</b><br>głos sieci "+f(hover.brain_score,3)+"<br>użyte "+nfmt(hover.count)+" razy";tip.style.left=clamp(p.x+18,8,r.width-170)+"px";tip.style.top=clamp(p.y+18,8,r.height-80)+"px"}else tip.style.display="none";
+}
+const choose=k=>{sel=k;panel()};
+$("node-limit").oninput=e=>{nodeLimit=+e.target.value;$("node-limit-out").textContent=nodeLimit;rebuild()};
+$("edge-limit").oninput=e=>{edgeLimit=+e.target.value;$("edge-limit-out").textContent=edgeLimit;rebuild()};
+$("reset-layout").onclick=()=>{points.clear();epoch++;rebuild()};$("clear-selection").onclick=()=>choose(null);
+const at=e=>{const r=canvas.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top}};
+canvas.addEventListener("pointermove",at);canvas.addEventListener("pointerleave",()=>mouse={x:-9999,y:-9999});
+canvas.addEventListener("click",e=>{at(e);const n=data.nodes.find(n=>{const p=points.get(n.id);return Math.hypot(mouse.x-p.x,mouse.y-p.y)<rad(n)+7});choose(n?n.id:null)});
+addEventListener("resize",()=>fit(canvas,wrap));fit(canvas,wrap);draw();
+poll("associations",d=>{raw=d;rebuild()},3000);
+</script>

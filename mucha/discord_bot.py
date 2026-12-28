@@ -11,6 +11,7 @@ import threading
 import time
 import tomllib
 import wave
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -317,6 +318,7 @@ class MuchaClient(discord.Client):
         ]
         self._action_history: list[dict] = []
         self._reward_history: list[dict] = []
+        self._vote_history: dict[int, deque] = {}
         self._last_reinforceable: dict[int, tuple[str, tuple]] = {}
         self._guild_learning_context: dict[int, dict] = {}
         self.console_ui = ConsoleBrainUI(
@@ -1065,6 +1067,26 @@ class MuchaClient(discord.Client):
             "config": result_config,
             "config_path": str(config_path),
         }
+
+    def _remember_vote(
+        self, guild_id: int, result: dict, replace: bool = False
+    ) -> None:
+        """Ostatnie głosowania sieci dla wykresu w panelu; nic nie zmienia.
+
+        replace: sieć głosowała drugi raz w tym samym cyklu, liczy się wynik.
+        """
+        rows = self._vote_history.setdefault(guild_id, deque(maxlen=120))
+        if replace and rows:
+            rows.pop()
+        rows.append({
+            "t": round(time.time(), 1),
+            "a": result["action"],
+            "c": list(result["candidates"]),
+            "s": {
+                name: round(float(result["scores"][name]), 4)
+                for name in ("stay", "voice_move", "voice_leave", "voice_join")
+            },
+        })
 
     def _record_action(
         self,
@@ -2997,6 +3019,7 @@ class MuchaClient(discord.Client):
             if reaction["action"] == "stay":
                 await asyncio.sleep(0.10)
                 continue
+            self._remember_vote(guild.id, reaction)
             if reaction["action"] == "voice_leave":
                 target = None
             else:
@@ -4729,6 +4752,10 @@ class MuchaClient(discord.Client):
             },
             "action_history": self._action_history[-40:],
             "reward_history": self._reward_history[-80:],
+            "vote_history": {
+                guild_id: list(rows)
+                for guild_id, rows in self._vote_history.items()
+            },
             "guild_learning_context": [
                 self._guild_learning_context[guild.id]
                 for guild in self.guilds
@@ -6848,6 +6875,7 @@ class MuchaClient(discord.Client):
                         dwell_remaining <= 0.0
                     ),
                 )
+                self._remember_vote(guild.id, brain_decision)
                 scores = dict(brain_decision["scores"])
                 decision_trace = self.brain.capture_learning_trace()
                 chosen_action = str(brain_decision["action"])
@@ -7002,6 +7030,9 @@ class MuchaClient(discord.Client):
                                 can_join=bool(channels),
                             )
                         )
+                        self._remember_vote(
+                            guild.id, brain_decision, replace=True
+                        )
                         scores = dict(
                             brain_decision["scores"]
                         )
@@ -7087,6 +7118,9 @@ class MuchaClient(discord.Client):
                                 connected=False,
                                 can_join=bool(channels),
                             )
+                        )
+                        self._remember_vote(
+                            guild.id, brain_decision, replace=True
                         )
                         scores = dict(
                             brain_decision["scores"]

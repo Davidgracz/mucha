@@ -1,0 +1,78 @@
+<div id="guilds" style="margin-bottom:18px"></div>
+<div id="alerts"></div>
+<section class="say"><h1 id="say">Łączę się z Muchą…</h1><p id="why"></p></section>
+
+<section class="card"><header><div><h2>Jak głosowała sieć</h2><p class="note">Głos to aktywność neuronów wyjściowych danej czynności, od 0 do 1. Wygrywa najwyższy z tych, które są w danej chwili możliwe.</p></div></header>
+<div class="legend" id="votes" style="margin-bottom:12px"></div>
+<div id="vote-chart"></div>
+<details style="margin-top:12px"><summary class="note">Pokaż jako tabelę</summary><div id="vote-table"></div></details></section>
+
+<div class="cols">
+<section class="card"><header><h2>Co ją popycha</h2></header><div class="meters" id="drives"></div>
+<p class="note" style="margin-top:14px">To bodźce podawane sieci, a nie polecenia. O tym, co z nich wyniknie, decyduje głosowanie.</p></section>
+<section class="card"><header><h2>Chaser</h2><span class="note" id="chaser-state"></span></header><dl class="facts" id="chaser"></dl></section>
+</div>
+
+<div class="cols">
+<section class="card"><header><h2>Ostatnie zdarzenia</h2></header><ul class="log" id="events"></ul></section>
+<section class="card"><header><h2>Mowa i słuch</h2></header><dl class="pairs" id="speech"></dl></section>
+</div>
+
+<section class="card"><header><h2>Kanały, które widzi</h2></header><div id="channels"></div></section>
+
+<section class="card"><header><h2>Procesy i komputer</h2></header><dl class="facts small" id="system"></dl>
+<details style="margin-top:18px"><summary>Dziennik Muchy</summary><pre class="logs mono" id="mucha-logs"></pre></details>
+<details style="margin-top:10px"><summary>Dziennik Chasera</summary><pre class="logs mono" id="chaser-logs"></pre></details></section>
+
+<script>
+const KINDS={voice_join:"Weszła",voice_move:"Zmieniła kanał",voice_leave:"Wyszła",speak:"Napisała",react:"Zareagowała",reward:"Nagroda lub kara",social_reply:"Ktoś jej odpisał",social_learn:"Nauka od ludzi",social_correction:"Poprawiono ją",positive_social:"Miły sygnał",negative_social:"Niemiły sygnał",verbal_rejection:"Odrzucenie",self_repeat:"Powtórzyła się",voice_heard:"Usłyszała",chaser_detected:"Chaser na kanale",chaser_escape:"Ucieczka",chaser_disconnect_escape:"Ucieczka poza kanały",chaser_end:"Chaser odszedł",chaser_scream:"Krzyk",chaser_escape_error:"Błąd ucieczki",chaser_scream_error:"Błąd krzyku",config:"Zmiana ustawień"};
+const VOTES=["stay","voice_move","voice_leave","voice_join"];
+let last=null;
+function sentence(v,s){
+ const bd=v.brain_decision,c=v.current?'jest na kanale „'+esc(v.current)+'”':'jest poza kanałami głosowymi';
+ if(s.paused)return ["Mucha ma pauzę.","Nie wykonuje teraz żadnych czynności."];
+ if(v.chaser_active)return ["Mucha ucieka przed Chaserem.",esc(v.current?"Teraz: "+v.current+".":"Schowała się poza kanałami.")+" Stan alarmowy potrwa jeszcze "+dur(v.chaser_remaining)+"."];
+ if(!bd||!bd.action)return ["Mucha "+c+".",v.decision?esc(v.decision+": "+(v.reason||"")):"Czekam na pierwszą decyzję."];
+ const n=Object.keys(bd.candidates||{}).length;let why;
+ if(n<2)why=v.current&&num(v.dwell_remaining)>0?"Nie miała jeszcze wyboru: musi tu zostać "+dur(v.dwell_remaining)+", dopiero potem sieć może ją ruszyć.":"Żadna inna czynność nie była teraz możliwa.";
+ else{const d=num(bd.score)-num(bd.runner_up_score);why="„"+act(bd.action)+"” dostało "+f(bd.score,3)+", a „"+act(bd.runner_up)+"” "+f(bd.runner_up_score,3)+". ";
+  why+=bd.tie_break==="neural-evidence"?"Głosy były prawie równe, więc rozstrzygnęło, za czym mocniej stały pobudzone neurony.":bd.tie_break?"Był remis, więc nic nie zrobiła.":d<.01?"To bardzo mała różnica.":""}
+ return ["Mucha "+c+" i wybrała: "+pick(bd.action)+".",esc(why)];
+}
+function render(d){
+ last=d||last;d=last;if(!d)return;
+ const s=d.snapshot||{},v=guildPicker(s.voice_debug||[],render)||{},cs=d.chaser_status||{},svc=d.services||{};
+ const cg=(cs.guilds||{})[v.guild_id]||Object.values(cs.guilds||{}).find(x=>x.name===v.guild)||(v.guild_id?{}:Object.values(cs.guilds||{})[0]||{});
+ const [h,p]=sentence(v,s);put("say",h);put("why",p);
+ const late=cg.next_round_at?d.now-cg.next_round_at:0,alive=svc.chaser&&svc.chaser.active&&late<90;
+ const a=s.audio_debug||{},stt=s.stt_debug||{},al=[];
+ if(!alive)al.push("Chaser nie działa albo przestał zapisywać swój stan"+(cs.updated_at?" (ostatni zapis "+dur(d.now-cs.updated_at)+" temu)":"")+".");
+ if(a.error)al.push("Błąd dźwięku: "+esc(a.error));if(stt.error)al.push("Błąd rozpoznawania mowy: "+esc(stt.error));
+ put("alerts",al.map(x=>'<div class="alert">'+x+'</div>').join(""));
+
+ const H=((s.vote_history||{})[v.guild_id])||[],now=v.scores||s.scores||{};
+ put("votes",VOTES.map(k=>key(k)+' <b style="margin-left:-14px">'+f(now[k],2)+'</b>').join(""));
+ lineChart("vote-chart",{t:H.map(x=>x.t),wins:H.map(x=>x.a),note:H.map(x=>x.c.length<2?"bez wyboru: tylko „zostań” było możliwe":""),series:VOTES.map(k=>({name:act(k),color:COLORS[k],v:H.map(x=>x.s[k]??NaN)})),fmt:x=>f(x,3),min:.05,label:"Głosy sieci w czasie",empty:"Wykres pojawi się po drugiej decyzji głosowej."});
+ put("vote-table",table(["Godzina","Wybór",...VOTES.map(k=>"#"+act(k))],H.slice().reverse().slice(0,40).map(x=>'<tr><td>'+new Date(x.t*1000).toLocaleTimeString("pl-PL")+'</td><td>'+key(x.a)+'</td>'+VOTES.map(k=>'<td class="n">'+(x.c.includes(k)?f(x.s[k],3):'<span class="dim">('+f(x.s[k],3)+')</span>')+'</td>').join("")+'</tr>'))+'<p class="note">W nawiasach: czynność nie była wtedy możliwa.</p>');
+
+ put("drives",[["Potrzeba towarzystwa",v.social_drive_level],["Zmęczenie ludźmi",v.social_fatigue_level],["Znudzenie kanałem",v.habituation_level],["Ciekawość",v.exploration_drive_level],["Zagrożenie",v.threat_level]].map(([n,x])=>meter(n,x,{text:pct(x)})).join(""));
+
+ const left=num(cg.next_round_at)-Date.now()/1000;
+ put("chaser-state",!alive?'<span class="bad">nie działa</span>':cg.active_chase?'<b>goni teraz</b>':'<span class="good">czeka</span>');
+ const esc_=(s.action_history||[]).filter(x=>/escape$/.test(x.kind)&&(!v.guild_id||x.guild_id===v.guild_id)).length;
+ put("chaser",facts([[cg.active_chase?"Pościg trwa":"Następny pościg",!alive?"—":cg.active_chase?"do końca "+dur(num(cg.round_ends_at)-Date.now()/1000):left>0?"za "+dur(left):"zaraz"],["Rytm",cs.interval_seconds?"co "+dur(cs.interval_seconds)+", przez "+dur(cs.duration_seconds):"—"],["Kanał",esc(cg.current_voice_channel||"poza kanałami")],["Ucieczki w ostatnich zdarzeniach",esc_]]));
+
+ const ev=(s.action_history||[]).filter(x=>!v.guild_id||!x.guild_id||x.guild_id===v.guild_id).slice(-9).reverse();
+ put("events",ev.map(x=>'<li><time>'+clock(x.time)+'</time><span>'+esc(KINDS[x.kind]||x.kind)+' <span class="dim">'+esc(String(x.detail||"").replace(/^[→←]\s*/,""))+'</span></span></li>').join("")||'<li class="empty">Jeszcze nic się nie wydarzyło od uruchomienia.</li>');
+ const ld=s.language_diag||{},r=s.reaction_debug||{};
+ put("speech",[["Chęć mówienia",f((s.scores||{}).speak,2)],["Ostatnio powiedziała",esc(a.text||"—")],["Ostatnio usłyszała",stt.text?esc((stt.user||"ktoś")+": "+stt.text):stt.enabled===false?"słuch wyłączony":"—"],["Ostatnia reakcja",esc(r.emoji?r.emoji+" "+(r.target||""):"—")],["Zna słów",nfmt(ld.word_vocab)]].map(([k,x])=>'<div><dt>'+k+'</dt><dd>'+x+'</dd></div>').join(""));
+
+ const best=Math.max(...(v.channels||[]).map(c=>c.exploration_score??-1));
+ put("channels",table(["Kanał","#Osoby","#Głos sieci","#Nowość","Ostatnia wizyta","Stan"],(v.channels||[]).map(c=>'<tr class="'+(c.current?"on":"")+'"><td>'+esc(c.name)+'</td><td class="n">'+num(c.humans)+'</td><td class="n">'+(c.exploration_score==null?"—":f(c.exploration_score,3)+(c.exploration_score===best?" ←":""))+'</td><td class="n">'+(c.novelty==null?"—":pct(c.novelty))+'</td><td>'+(c.visit_age==null?"—":dur(c.visit_age)+" temu")+'</td><td>'+(c.current?"jest tutaj":c.chaser_here?"jest tu Chaser":c.eligible?(c.reward_opportunity?"wabi nagrodą":"dostępny"):'<span class="dim">'+esc(c.status||"niedostępny")+'</span>')+'</td></tr>'),"Sieć nie widzi teraz żadnego kanału."));
+
+ const m=svc.mucha||{},y=d.system||{},g=s.diag||{};
+ put("system",facts([["Mucha działa od",dur(m.uptime_seconds)],["Pamięć Muchy",bytes(m.memory_bytes)],["Liczy na",esc((g.device||g.backend||"—"))],["Neurony",nfmt(g.neurons)],["Kroki sieci",nfmt(g.ticks)],["Pamięć komputera",pct(num(y.mem_percent)/100)+" zajęte"],["Wolne na dysku",bytes(y.disk_free)],["Komputer włączony od",dur(y.uptime_seconds)]]));
+ for(const k of ["mucha","chaser"])put(k+"-logs",esc(((d.logs||{})[k]||[]).join("\n"))||"Brak wpisów.");
+}
+poll("overview",render,1500);
+</script>
