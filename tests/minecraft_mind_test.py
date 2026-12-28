@@ -1,11 +1,13 @@
 """Mucha w grze bez gry i bez Discorda, na prawdziwej sieci: python tests/minecraft_mind_test.py"""
 import asyncio
+import base64
 import json
 import logging
 import sys
 import tempfile
 import time
 import uuid
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -83,6 +85,63 @@ class Bridge:
         pass
 
 
+async def voice(client, mind, bridge):
+    """Dymek i głos to te same słowa; mod dostaje 48 kHz mono w kawałkach."""
+    spoken, real = [], client._synthesize_tts_file
+
+    def synthesize(text, path):
+        spoken.append((text, path))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tone = 8000 * np.sin(2 * np.pi * 440 * np.arange(22050 * 2) / 22050)
+        with wave.open(str(path), "wb") as wav:
+            wav.setnchannels(1), wav.setsampwidth(2), wav.setframerate(22050)
+            wav.writeframes(tone.astype("<i2").tobytes())
+        return True
+
+    client._synthesize_tts_file = synthesize
+    await mind.receive({**senses(), "voice": True})
+    mind._senses = None
+    bridge.sent.clear()
+    assert await mind._say("no siema")
+    await mind._voice
+    (first, bubble), *parts = bridge.sent
+    assert first == "bubble" and bubble["text"] == "no siema" == spoken[0][0]
+    assert len(parts) > 2 and all(k == "voice" for k, _ in parts)
+    assert all(len(json.dumps(d)) < 60_000 for _, d in parts), "za duże dla mostu"
+    assert [d["part"] for _, d in parts] == list(range(len(parts)))
+    assert [d["last"] for _, d in parts] == [False] * (len(parts) - 1) + [True]
+    sound = np.frombuffer(b"".join(base64.b64decode(d["audio"]) for _, d in parts), "<i2")
+    assert abs(sound.size - 2 * 48000) < 10
+    assert abs(np.argmax(np.abs(np.fft.rfft(sound))) / 2 - 440) < 2, "zmieniona wysokość głosu"
+    assert abs(sound.max() / (8000 * client.cfg.voice.tts_volume) - 1) < 0.05
+    assert not spoken[0][1].exists(), "zostawiła plik"
+
+    # w trakcie zdania nie zaczyna sama następnego, a po nowym zdaniu stare milknie
+    bridge.sent.clear()
+    mind._last_speech_try = -1e9
+    assert mind._talking_until > time.monotonic()
+    await mind._maybe_talk(MM.Scene(senses(players=NEAR)))
+    assert bridge.sent == []
+    await mind._say("pierwsze")
+    await mind._say("drugie")
+    await mind._voice
+    assert {d["id"] for k, d in bridge.sent if k == "voice"} == {mind._voice_number}
+
+    # nieudana synteza i wyłączony głos: zostaje sam dymek
+    client._synthesize_tts_file = lambda text, path: False
+    client.cfg.voice.tts_enabled, enabled = True, client.cfg.voice.tts_enabled
+    bridge.sent.clear()
+    assert await mind._say("cicho")
+    await mind._voice
+    client.cfg.voice.tts_enabled = False
+    assert await mind._say("wcale")
+    assert [k for k, _ in bridge.sent] == ["bubble", "bubble"]
+    client.cfg.voice.tts_enabled, client._synthesize_tts_file = enabled, real
+    await mind.receive(senses())  # starszy mod nie wysyła pola voice
+    assert not mind._heard
+    mind._senses, mind._voice, mind._talking_until = None, None, float("-inf")
+
+
 async def with_network(client, folder):
     mind, bridge, brain = client.minecraft_mind, client.minecraft, client.brain
     bridge.sent.clear()
@@ -153,6 +212,8 @@ async def with_network(client, folder):
     for _ in range(3):
         await mind._hear({"id": ALA, "name": "Ala_Tajna", "text": "mucha co tam"})
     assert [k for k, _ in bridge.sent] == ["bubble"] and 0 < len(bridge.sent[0][1]["text"]) <= 256
+    assert mind._voice is None, "mówi na głos, choć nikt nie słucha"
+    await voice(client, mind, bridge)
     # sama z siebie: tylko gdy ktoś jest obok
     for players, expected in (([], 0), (NEAR, 1)):
         bridge.sent.clear()

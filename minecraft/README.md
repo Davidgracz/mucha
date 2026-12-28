@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.3.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.4.0.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
@@ -41,6 +41,15 @@ W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo st
 **Co dalej robi kod:** mierzy odległości i kąty, ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
 
 Lot liczy się na tych samych połączeniach i z tym samym wyuczeniem co mózg na Discordzie, ale jako osobna, szybsza aktywność. Inaczej Mucha na Discordzie szybciej by zapominała. Porównanie z siecią przetasowaną: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
+
+## Głos w grze
+
+Gdy na serwerze jest [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6 lub nowszy, Mucha mówi na głos to, co ma w dymku. Używa tego samego głosu co na Discordzie. Słychać ją z miejsca, w którym jest, do 32 bloków. Bez Simple Voice Chat zostaje sam dymek.
+
+- Głośność ma własny suwak „Mucha” w ustawieniach voice chatu, a dla wszystkich ustawia ją `tts_volume` u bota.
+- Bot syntetyzuje głos tylko wtedy, gdy ktoś z włączonym voice chatem jest w zasięgu.
+- Tego, co Mucha mówi na kanale głosowym Discorda, w grze nie słychać, jest tylko w dymku. Inaczej gracz siedzący na obu słyszałby ją podwójnie.
+- Nie słucha rozmów graczy na voice chacie.
 
 ## Jak ją oswoić
 
@@ -94,7 +103,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 
 | Od moda | Pola |
 |---|---|
-| `senses` | `busy`, `night`, `rain`, `hurt`, `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
+| `senses` | `busy`, `night`, `rain`, `hurt`, `voice` (czy ktoś usłyszy jej głos), `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
 | `chat` | `id`, `name`, `text` |
 | `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt` |
 | `touch` | `kind`: `offer`, `fed`, `pet`, `hit`, `kill`; `id`, `name` (bez nich: krzywda bez winnego) |
@@ -112,6 +121,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `link_code` z `player`, `code`; `linked` z `player`, `name` | wiadomość tylko dla tego gracza |
 | `say` z `text` | czat i dymek nad głową; bot go teraz nie używa |
 | `bubble` z `text` | sam dymek: odpowiedzi w grze i to, co Mucha mówi na kanale głosowym Discorda |
+| `voice` z `id`, `part`, `last`, `audio` | kawałek nagrania (base64, PCM 48 kHz mono 16 bitów); po ostatnim Mucha zaczyna mówić |
 
 Nieznane i niepoprawne są pomijane.
 
@@ -125,6 +135,8 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 22 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 23 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+
+`gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 
 `gradlew runZdjecia` otwiera grę na pół minuty i zapisuje zdjęcia muchy w `run/zdjecia/screenshots`. Tekstury i pokój testowy tworzą skrypty z `narzedzia/`.

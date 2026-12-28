@@ -61,7 +61,7 @@ final class Photos {
         server.execute(() -> pose(server, name));
     }
 
-    private static void createWorld(Minecraft game) {
+    static void createWorld(Minecraft game) {
         game.options.pauseOnLostFocus = false;
         game.options.hideGui = true;
         game.options.fov().set(30);

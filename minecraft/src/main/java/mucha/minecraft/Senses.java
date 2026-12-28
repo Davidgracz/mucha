@@ -55,6 +55,7 @@ final class Senses {
         senses.addProperty("busy", fly.isBusy());
         senses.addProperty("night", level.isNight());
         senses.addProperty("rain", level.isRainingAt(fly.blockPosition()));
+        senses.addProperty("voice", Voice.heard(fly));
 
         JsonArray players = new JsonArray();
         for (Player player : near(level.players().stream().filter(Senses::noticeable).toList(), fly, PLAYERS, MAX_PLAYERS)) {

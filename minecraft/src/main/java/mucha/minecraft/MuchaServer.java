@@ -143,6 +143,7 @@ final class MuchaServer {
         ServerLevel level = (ServerLevel) fly.level();
         Registered data = data(level.getServer());
         if (!fly.getUUID().equals(data.id)) return;
+        Voice.stop();
         // Bez pewnego miejsca (np. zginęła, zanim usiadła) wraca na początek świata.
         Vec3 where = fly.lastPerch();
         if (where == null) {
@@ -215,7 +216,7 @@ final class MuchaServer {
                 Player player = player(fly, message);
                 return player != null && fly.flyTo(Senses.beside(player, fly));
             }
-            // "bubble" to słowa z kanału głosowego: sam dymek, bez wpisu na czacie.
+            // "bubble" to sam dymek, bez wpisu na czacie.
             case "say", "bubble" -> {
                 String text = clean(message);
                 if (text.isEmpty()) return false;
@@ -224,6 +225,9 @@ final class MuchaServer {
                     ((ServerLevel) fly.level()).getServer().getPlayerList().broadcastSystemMessage(
                         Component.translatable("chat.type.text", fly.getType().getDescription(), text), false);
                 }
+            }
+            case "voice" -> {
+                return Voice.receive(fly, message);
             }
             case "eat" -> {
                 return eat(fly, player(fly, message));
@@ -250,7 +254,7 @@ final class MuchaServer {
         return Double.isFinite(value) ? (float) Math.clamp(value, -1.0, 1.0) : 0.0F;
     }
 
-    private static boolean flag(JsonObject message, String key) {
+    static boolean flag(JsonObject message, String key) {
         return text(message, key).equals("true");
     }
 
@@ -316,7 +320,7 @@ final class MuchaServer {
         return null;
     }
 
-    private static double number(JsonObject message, String key) {
+    static double number(JsonObject message, String key) {
         JsonElement value = message.get(key);
         boolean valid = value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
         return valid ? value.getAsDouble() : Double.NaN;

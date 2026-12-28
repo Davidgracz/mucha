@@ -38,6 +38,7 @@ Poza siecią zostają: szukanie drogi i omijanie ścian (to „ciało"), przerwy
 
 - **Łączenie kont:** gracz wpisuje w grze `/mucha polacz`, dostaje kod i podaje go na Discordzie (`!mucha mc KOD`). Od tej chwili Mucha zna go w obu miejscach jako jedną osobę. Bez łączenia jest dla niej kimś nowym.
 - **Mowa na VC:** gdy Mucha mówi na kanale głosowym, tekst pojawia się w dymku nad nią w grze.
+- **Głos w grze:** to, co Mucha mówi w grze, słychać przez Simple Voice Chat z miejsca, w którym jest.
 - **Czat nie jest przepisywany** między grą a Discordem. Mucha uczy się z obu, ale odpowiada tam, gdzie ktoś mówił.
 
 ## Etapy

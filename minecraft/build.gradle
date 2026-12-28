@@ -50,6 +50,12 @@ neoForge {
             gameDirectory = project.file('run/zdjecia')
             systemProperty 'mucha.zdjecia', 'true'
         }
+        // Sprawdza, czy gracz z Simple Voice Chat słyszy Muchę, i zamyka grę.
+        glos {
+            client()
+            gameDirectory = project.file('run/glos')
+            systemProperty 'mucha.glos', 'true'
+        }
         configureEach {
             logLevel = org.slf4j.event.Level.INFO
         }
@@ -71,6 +77,8 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_version            : mod_version,
+            minecraft_version      : minecraft_version,
+            voicechat_api_version  : voicechat_api_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties
@@ -79,6 +87,38 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 }
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
+
+repositories {
+    // Wtyczka do Simple Voice Chat: API od autora moda, a sam mod tylko do uruchomień testowych.
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.maxhenkel.de/repository/public' } }
+        filter { includeModule 'de.maxhenkel.voicechat', 'voicechat-api' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    gametestCompileOnly "de.maxhenkel.voicechat:voicechat-api:${voicechat_api_version}"
+    compileOnly "de.maxhenkel.voicechat:voicechat-api:${voicechat_api_version}"
+    localRuntime "maven.modrinth:simple-voice-chat:neoforge-${minecraft_version}-${voicechat_version}"
+}
+
+// Bez tego Simple Voice Chat czeka, aż ktoś przejdzie pierwszą konfigurację.
+tasks.matching { it.name == 'runGlos' }.configureEach {
+    var settings = file('run/glos/config/voicechat/voicechat-client.properties')
+    doFirst {
+        settings.parentFile.mkdirs()
+        settings.text = 'config_version=1\nonboarding_finished=true\n'
+    }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

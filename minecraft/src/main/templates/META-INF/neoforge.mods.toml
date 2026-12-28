@@ -23,3 +23,11 @@ Ciało Muchy z Discorda w Minecrafcie. Decyzje podejmuje jej connectome przez lo
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+# Bez Simple Voice Chat Mucha tylko pisze w dymku.
+[[dependencies.${mod_id}]]
+    modId="voicechat"
+    type="optional"
+    versionRange="[${minecraft_version}-${voicechat_api_version},)"
+    ordering="NONE"
+    side="BOTH"

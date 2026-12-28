@@ -23,7 +23,7 @@ Wiadomości od moda (minecraft/README.md opisuje wszystkie pola):
   {"type": "link", "id": uuid, "name": nick}               prośba o kod
   {"type": "vision", ...}  co 0,2 s, tylko gdy mózg o to prosi poleceniem look
 Polecenia do moda: stay, land, fly_to, approach, say, bubble, eat, emote,
-link_code, linked, look, steer.
+link_code, linked, look, steer, voice.
 """
 
 from __future__ import annotations
@@ -37,9 +37,11 @@ import secrets
 import time
 import uuid
 from collections import OrderedDict, deque
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
+from . import minecraft_voice
 from .fly_circuits import FlyCircuits, Movement
 from .minecraft_senses import STRONGEST, feel, see
 
@@ -265,11 +267,18 @@ class MinecraftMind:
         self._petted = -math.inf
         self._doing = ""
 
+        # Głos przez Simple Voice Chat
+        self._heard = False  # mod mówi, czy ktoś z voice chatem jest w zasięgu
+        self._voice: asyncio.Task | None = None
+        self._voice_number = 0
+        self._talking_until = -math.inf
+
     # ---- odbiór: nigdy nie czeka na mózg, bo wstrzymałby most ----------------
 
     async def receive(self, data: dict) -> None:
         if data["type"] == "senses":
             self._senses = data  # liczy się tylko najświeższy odczyt
+            self._heard = data.get("voice") is True
         elif data["type"] == "vision":
             self._vision, self._seen = data, time.monotonic()
             self._eyes.set()
@@ -289,8 +298,8 @@ class MinecraftMind:
                 self._flight = asyncio.create_task(self._fly())
 
     async def stop(self) -> None:
-        tasks = [t for t in (self._task, self._flight) if t is not None]
-        self._task = self._flight = None
+        tasks = [t for t in (self._task, self._flight, self._voice) if t is not None]
+        self._task = self._flight = self._voice = None
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -739,6 +748,8 @@ class MinecraftMind:
         now = time.monotonic()
         if now - self._last_speech_try < max(1.0, client.cfg.voice.tts_interval_seconds):
             return
+        if now < self._talking_until:
+            return  # najpierw kończy zaczęte zdanie
         self._last_speech_try = now
         # Bez graczy potrzeba mówienia rośnie, ale nie ma do kogo mówić.
         audience = [SimpleNamespace(bot=False) for _ in scene.players]
@@ -785,6 +796,35 @@ class MinecraftMind:
             return False
         client._note_speech(WHERE)
         client._last_brain_action = f"MINECRAFT → {text[:80]}"
-        client.live.talk("pisze", text, where=WHERE)
+        aloud = self._heard and client.cfg.voice.tts_enabled
+        client.live.talk("mowi" if aloud else "pisze", text, where=WHERE)
         client._record_action("speak", f"{WHERE}: {text[:120]}")
+        if aloud:
+            # Nowa wypowiedź przerywa starą, tak jak nowy dymek zastępuje poprzedni.
+            if self._voice is not None:
+                self._voice.cancel()
+            self._voice_number += 1
+            self._voice = asyncio.create_task(self._speak(text, self._voice_number))
         return True
+
+    async def _speak(self, text: str, number: int) -> None:
+        """Wypowiada to, co jest w dymku, tym samym głosem co na Discordzie."""
+        try:
+            audio = await asyncio.to_thread(self._synthesize, text, number)
+            for part in minecraft_voice.parts(audio, number):
+                if not await self.client.minecraft.send("voice", **part):
+                    return
+            self._talking_until = time.monotonic() + minecraft_voice.seconds(audio)
+        except Exception:
+            log.exception("Mucha nie odezwała się głosem w Minecrafcie")
+
+    def _synthesize(self, text: str, number: int) -> bytes:
+        # Osobny plik: przerwana synteza kończy się w tle i nie może zepsuć następnej.
+        path = Path("state") / "tts" / f"minecraft-{number}.wav"
+        try:
+            if not self.client._synthesize_tts_file(text, path):
+                log.warning("Brak głosu Muchy dla Minecrafta")
+                return b""
+            return minecraft_voice.read(path, self.client.cfg.voice.tts_volume)
+        finally:
+            path.unlink(missing_ok=True)

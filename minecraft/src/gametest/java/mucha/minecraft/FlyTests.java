@@ -3,9 +3,13 @@ package mucha.minecraft;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.locks.LockSupport;
 import net.minecraft.commands.CommandSourceStack;
@@ -39,6 +43,8 @@ public final class FlyTests {
     private static final String ROOM = "pusty";
     /** Testy z jednym, wspólnym dla serwera ciałem Muchy idą po kolei, osobno od reszty. */
     private static final String ALONE = "mucha_sama";
+
+    private static final int VOICE_PART = 16_000;
 
     private FlyTests() {}
 
@@ -587,6 +593,73 @@ public final class FlyTests {
         }).thenSucceed();
     }
 
+    /** Ton o znanej wysokości, pocięty tak jak nagranie od mózgu. */
+    static JsonObject[] tone(double seconds, int number) {
+        ByteBuffer sound = ByteBuffer.allocate((int) (seconds * Voice.RATE) * Short.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; sound.hasRemaining(); i++) sound.putShort((short) (1500 * Math.sin(2 * Math.PI * 440 * i / Voice.RATE)));
+        byte[] all = sound.array();
+        JsonObject[] parts = new JsonObject[(all.length + VOICE_PART - 1) / VOICE_PART];
+        for (int i = 0; i < parts.length; i++) {
+            JsonObject part = new JsonObject();
+            part.addProperty("type", "voice");
+            part.addProperty("id", number);
+            part.addProperty("part", i);
+            part.addProperty("last", i == parts.length - 1);
+            part.addProperty("audio", Base64.getEncoder().encodeToString(Arrays.copyOfRange(all, i * VOICE_PART, Math.min(all.length, (i + 1) * VOICE_PART))));
+            parts[i] = part;
+        }
+        return parts;
+    }
+
+    /** Podsłuchuje, co Mucha miałaby powiedzieć, i udaje, że ktoś jej słucha. */
+    private static final class Ear implements Voice.Speaker {
+        private short[] heard = {};
+
+        @Override
+        public boolean heard(FlyBody fly) {
+            return true;
+        }
+
+        @Override
+        public void play(FlyBody fly, short[] audio) {
+            heard = audio;
+        }
+
+        @Override
+        public void stop() {}
+    }
+
+    @GameTest(template = ROOM, batch = ALONE + "_8")
+    public static void sklada_glos_z_kawalkow(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        Voice.Speaker before = Voice.speaker();
+        Ear ear = new Ear();
+        Voice.setSpeaker(ear);
+        try {
+            JsonObject[] parts = tone(1.0, 1);
+            helper.assertTrue(parts.length > 2, "za krótkie nagranie na test");
+            for (JsonObject part : parts) helper.assertTrue(MuchaServer.obey(fly, part), "odrzucony kawałek");
+            helper.assertTrue(ear.heard.length == Voice.RATE && ear.heard[27] > 1400, "złe nagranie: " + ear.heard.length);
+            // Zgubiony kawałek, inne nagranie w środku i śmieci: cisza zamiast trzasków.
+            ear.heard = new short[0];
+            for (int i = 0; i < parts.length; i++) if (i != 1) MuchaServer.obey(fly, parts[i]);
+            JsonObject[] other = tone(1.0, 2);
+            for (int i = 0; i < parts.length; i++) MuchaServer.obey(fly, (i == 1 ? other : parts)[i]);
+            JsonObject bad = parts[0].deepCopy();
+            bad.addProperty("audio", "to nie jest base64!");
+            helper.assertFalse(MuchaServer.obey(fly, bad), "przyjęto śmieci");
+            helper.assertFalse(MuchaServer.obey(fly, order("voice", "audio", "")), "przyjęto puste");
+            helper.assertTrue(ear.heard.length == 0, "odtworzono zepsute nagranie");
+            // Bez Simple Voice Chat nic się nie psuje.
+            Voice.setSpeaker(null);
+            for (JsonObject part : tone(0.1, 3)) MuchaServer.obey(fly, part);
+            helper.assertFalse(Voice.heard(fly), "ktoś słyszy bez voice chatu");
+        } finally {
+            Voice.setSpeaker(before);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = ROOM, batch = ALONE + "_7")
     public static void gracz_raz_dowiaduje_sie_o_nauce(GameTestHelper helper) {
         ServerPlayer player = player(helper, 5.5, 1.0, 5.5);
@@ -615,6 +688,10 @@ public final class FlyTests {
         long deadline = System.nanoTime() + 90_000_000_000L; // ten serwer liczy ticki szybciej niż zegar
         int[] stage = {0};
         ServerPlayer[] player = {null};
+        Voice.Speaker before = Voice.speaker();
+        Ear ear = new Ear();
+        boolean[] bubble = {false}; // znika, zanim dojdzie głos, bo ticki idą tu szybciej
+        Voice.setSpeaker(ear);
         helper.startSequence().thenWaitUntil(() -> {
             if (System.nanoTime() > deadline) return;
             boolean done = switch (stage[0]) {
@@ -632,7 +709,11 @@ public final class FlyTests {
                     NeoForge.EVENT_BUS.post(new ServerChatEvent(player[0], "mucha zyrafka", Component.literal("mucha zyrafka")));
                     yield true;
                 }
-                case 7 -> !fly.speech().isEmpty();
+                // Dymek, a zaraz po nim głos, bo mod zgłosił słuchacza.
+                case 7 -> {
+                    if (!fly.speech().isEmpty()) bubble[0] = true;
+                    yield bubble[0] && ear.heard.length > Voice.RATE / 4;
+                }
                 // Gracz podaje cukier, aż sieć zdecyduje się zjeść.
                 case 8 -> {
                     if (player[0].getMainHandItem().isEmpty()) {
@@ -660,6 +741,7 @@ public final class FlyTests {
             if (done) write(Path.of(file), ++stage[0], target);
             helper.assertTrue(stage[0] == 12, "etap " + stage[0]);
         }).thenExecute(() -> {
+            Voice.setSpeaker(before);
             forget(helper, fly);
             if (player[0] != null) leave(player[0]);
             helper.assertTrue(stage[0] == 12, "90 s bez końca, etap " + stage[0]);
