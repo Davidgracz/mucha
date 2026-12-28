@@ -135,8 +135,8 @@ class VoiceConfig:
     tts_piper_length_scale: float = 1.0
     tts_voice_name: str = "pl"
     tts_max_chars: int = 180
-    speech_drive_magnitude: float = 2.0
-    speech_drive_ramp_seconds: float = 120.0
+    speech_drive_magnitude: float = 3.0
+    speech_drive_ramp_seconds: float = 60.0
     speech_fatigue_magnitude: float = 3.0
     stt_enabled: bool = True
     stt_model: str = "base"

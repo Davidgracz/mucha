@@ -3715,11 +3715,10 @@ class MuchaClient(discord.Client):
         alone it can lock into talking every few seconds.
         """
         now = time.monotonic() if now is None else now
-        if all(member.bot for member in members):
-            self._speech_quiet_since.pop(guild_id, None)
-            return 0.0
-        voice = self.cfg.voice
         since = self._speech_quiet_since.setdefault(guild_id, now)
+        if all(member.bot for member in members):
+            return 0.0  # the need keeps growing, but nobody is there to talk to
+        voice = self.cfg.voice
         ramp = max(1.0, float(voice.speech_drive_ramp_seconds))
         count, at = self._speech_fatigue.get(guild_id, (0.0, now))
         fatigue = count * 0.5 ** ((now - at) / 60.0)
