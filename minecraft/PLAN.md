@@ -1,6 +1,6 @@
 # Plan: Mucha w Minecrafcie
 
-Stan na 28.12.2026: plan przyjęty, etap 1 gotowy. Branch `minecraft-mod`.
+Stan na 28.12.2026: plan przyjęty, etapy 1 i 2 gotowe. Branch `minecraft-mod`.
 
 ## Cel
 
@@ -15,7 +15,7 @@ Discord ──► Mucha (Python, mózg) ◄── WebSocket 127.0.0.1 ──► 
 - **Mucha i serwer stoją na tym samym VPS.** Łączą się lokalnie na osobnym porcie (domyślnie 8766), zamkniętym dla internetu, z tokenem z `.env`.
 - **Mod wysyła, co Mucha czuje, a mózg odsyła, co ma zrobić.** Mod nie podejmuje za nią decyzji.
 - **Serwer nigdy nie czeka na mózg.** Gdy Mucha jest wyłączona, mucha w grze siada i zasypia, a serwer działa normalnie. Mod sam ponawia połączenie.
-- **Gracze też muszą mieć moda**, bo mucha ma własny model i dźwięki.
+- **Gracze też muszą mieć moda**, bo mucha ma własny model (dźwięków jeszcze nie ma).
 
 ## Co Mucha robi w grze
 
@@ -44,7 +44,7 @@ Poza siecią zostają: szukanie drogi i omijanie ścian (to „ciało"), przerwy
 Każdy kończy się czymś, co da się sprawdzić.
 
 1. ✅ **Most w Pythonie.** `mucha/minecraft_bridge.py` i sekcja `[minecraft]` w konfiguracji, domyślnie wyłączona. Gotowe, gdy test z udawanym serwerem przechodzi: zły token jest odrzucany, zerwane połączenie nie psuje Discorda, a przy wyłączonej opcji Mucha działa jak dotąd.
-2. **Mucha w grze.** Projekt moda w `minecraft/`, model, latanie, siadanie, sen bez połączenia. Gotowe, gdy lata na lokalnym serwerze testowym i przechodzą testy GameTest.
+2. ✅ **Mucha w grze.** Projekt moda w `minecraft/`, model, latanie, siadanie, sen bez połączenia. Gotowe, gdy lata na lokalnym serwerze testowym i przechodzą testy GameTest.
 3. **Zmysły i decyzje.** Bodźce z gry, wybór celu, czat w obie strony, wpisy w dzienniku decyzji. Gotowe, gdy test potwierdzi, że martwa sieć nie wybiera niczego.
 4. **Uczenie.** Karmienie, głaskanie, uderzenia i łączenie kont. Gotowe, gdy nagroda z gry zmienia sympatię tej samej osoby na Discordzie.
 5. **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS.

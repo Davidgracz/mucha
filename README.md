@@ -888,11 +888,11 @@ Test: `python tests/decision_log_test.py`
 
 ## Most do Minecrafta
 
-Lokalne połączenie dla moda NeoForge 1.21.1. Mod jeszcze nie istnieje, plan jest w `minecraft/PLAN.md`. Most na razie tylko przyjmuje połączenie i nie wpływa na mózg.
+Lokalne połączenie dla moda NeoForge 1.21.1. Mod jest opisany w `minecraft/README.md`, a plan w `minecraft/PLAN.md`. Most na razie tylko utrzymuje połączenie: Mucha nie wysyła jeszcze poleceń do gry i nic z gry do niej nie trafia.
 
 Domyślnie jest wyłączony. Żeby go włączyć:
 
-1. Wygeneruj token i wpisz go do `.env` jako `MUCHA_MINECRAFT_TOKEN` (ten sam dostanie potem mod):
+1. Wygeneruj token i wpisz go do `.env` jako `MUCHA_MINECRAFT_TOKEN` (ten sam dostaje mod):
 
 ```powershell
 .venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
