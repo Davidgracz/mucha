@@ -28,6 +28,7 @@ OVERRIDES = {
     "discord": dict(blocked_text_channel_ids=[]),
     "web_ui": dict(enabled=False),   # panel zdradziłby, która sieć działa
     "console_ui": dict(mode="off"),
+    "minecraft": dict(enabled=False),   # bodźce z gry nie należą do badania
 }
 
 

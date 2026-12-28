@@ -885,3 +885,26 @@ Test: `.venv\Scripts\python.exe tests\neural_decisions_test.py`. Pomiar na prawd
 Dziennik tylko obserwuje i nie zmienia wyborów ani stanu sieci. Nie zapisuje treści wiadomości, słów ani nazw osób, a identyfikatory zamienia na pseudonimy. To nie jest anonimizacja: plik `state/decisions/klucz-pseudonimow.bin` pozwala sprawdzić znane ID, więc nie wolno go udostępniać. Nie zapisuje też szumu sieci, więc przebiegu nie da się odtworzyć co do kroku.
 
 Test: `python tests/decision_log_test.py`
+
+## Most do Minecrafta
+
+Lokalne połączenie dla moda NeoForge 1.21.1. Mod jeszcze nie istnieje, plan jest w `minecraft/PLAN.md`. Most na razie tylko przyjmuje połączenie i nie wpływa na mózg.
+
+Domyślnie jest wyłączony. Żeby go włączyć:
+
+1. Wygeneruj token i wpisz go do `.env` jako `MUCHA_MINECRAFT_TOKEN` (ten sam dostanie potem mod):
+
+```powershell
+.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+2. W `config.local.toml` dodaj:
+
+```toml
+[minecraft]
+enabled = true
+```
+
+Most słucha tylko na `127.0.0.1:8766`, więc serwer Minecraft musi działać na tej samej maszynie. Bez tokena (co najmniej 16 znaków) nie wystartuje, a reszta bota działa normalnie. Opis protokołu jest na początku `mucha/minecraft_bridge.py`.
+
+Test: `python tests/minecraft_bridge_test.py`

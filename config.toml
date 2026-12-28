@@ -237,3 +237,9 @@ session_hours = 168
 chaser_status_file = "/opt/mucha-chaser/state/chaser_status.json"
 public_readonly_enabled = true
 service_unit = "mucha.service"
+
+[minecraft]
+# Most do moda (minecraft/PLAN.md). Słucha tylko na 127.0.0.1, token jest w .env.
+enabled = false
+port = 8766
+token_env = "MUCHA_MINECRAFT_TOKEN"

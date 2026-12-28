@@ -1,0 +1,64 @@
+# Plan: Mucha w Minecrafcie
+
+Stan na 28.12.2026: plan przyjęty, etap 1 gotowy. Branch `minecraft-mod`.
+
+## Cel
+
+Mucha dostaje ciało w Minecrafcie: małą latającą muchę na serwerze 1.21.1 z NeoForge. To **ta sama Mucha co na Discordzie**: jeden mózg, jeden język i jedna pamięć ludzi. Co ją spotka w grze, wpływa na nią na Discordzie i odwrotnie.
+
+## Jak to działa
+
+```text
+Discord ──► Mucha (Python, mózg) ◄── WebSocket 127.0.0.1 ──► mod na serwerze Minecraft ──► gracze
+```
+
+- **Mucha i serwer stoją na tym samym VPS.** Łączą się lokalnie na osobnym porcie (domyślnie 8766), zamkniętym dla internetu, z tokenem z `.env`.
+- **Mod wysyła, co Mucha czuje, a mózg odsyła, co ma zrobić.** Mod nie podejmuje za nią decyzji.
+- **Serwer nigdy nie czeka na mózg.** Gdy Mucha jest wyłączona, mucha w grze siada i zasypia, a serwer działa normalnie. Mod sam ponawia połączenie.
+- **Gracze też muszą mieć moda**, bo mucha ma własny model i dźwięki.
+
+## Co Mucha robi w grze
+
+| Decyzja | Jak zapada w connectome |
+|---|---|
+| Do kogo lub dokąd lecieć, siąść, zostać, uciec | `choose_option`: każdy gracz i miejsce w pobliżu to osobna opcja |
+| Czy się odezwać | `speak` musi przekroczyć próg i wygrać ze `stay`, jak na Discordzie |
+| Co powiedzieć | ten sam generator języka i `choose_token` |
+
+Poza siecią zostają: szukanie drogi i omijanie ścian (to „ciało"), przerwy między decyzjami, limit odległości oraz ustawienia serwera. Nie dodajemy losowań ani reguł, które wybierają za nią.
+
+**Bodźce:** gracze w pobliżu i ich odległość, czat, uderzenie, jedzenie, pora dnia, deszcz, ogień i potwory.
+
+**Nagrody i kary:** karmienie cukrem lub owocami i głaskanie to nagroda, a uderzenie to kara. Zapisują się w pamięci konkretnej osoby.
+
+**Śmierć:** zabita mucha odradza się po chwili. Mózg się nie kasuje, zostaje tylko kara.
+
+## Połączenie z Discordem
+
+- **Łączenie kont:** gracz wpisuje w grze `/mucha polacz`, dostaje kod i podaje go na Discordzie (`!mucha mc KOD`). Od tej chwili Mucha zna go w obu miejscach jako jedną osobę. Bez łączenia jest dla niej kimś nowym.
+- **Mowa na VC:** gdy Mucha mówi na kanale głosowym, tekst pojawia się w dymku nad nią w grze.
+- **Czat nie jest przepisywany** między grą a Discordem. Mucha uczy się z obu, ale odpowiada tam, gdzie ktoś mówił.
+
+## Etapy
+
+Każdy kończy się czymś, co da się sprawdzić.
+
+1. ✅ **Most w Pythonie.** `mucha/minecraft_bridge.py` i sekcja `[minecraft]` w konfiguracji, domyślnie wyłączona. Gotowe, gdy test z udawanym serwerem przechodzi: zły token jest odrzucany, zerwane połączenie nie psuje Discorda, a przy wyłączonej opcji Mucha działa jak dotąd.
+2. **Mucha w grze.** Projekt moda w `minecraft/`, model, latanie, siadanie, sen bez połączenia. Gotowe, gdy lata na lokalnym serwerze testowym i przechodzą testy GameTest.
+3. **Zmysły i decyzje.** Bodźce z gry, wybór celu, czat w obie strony, wpisy w dzienniku decyzji. Gotowe, gdy test potwierdzi, że martwa sieć nie wybiera niczego.
+4. **Uczenie.** Karmienie, głaskanie, uderzenia i łączenie kont. Gotowe, gdy nagroda z gry zmienia sympatię tej samej osoby na Discordzie.
+5. **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS.
+
+Pierwsza wersja do zabawy jest po etapie 3.
+
+## Na co uważać
+
+- **Tylko jedna Mucha naraz.** Przed startem na VPS trzeba wyłączyć tę na komputerze, bo używają tego samego konta bota i osobnych kopii pamięci. Przenosimy najnowszy `state/`, po zrobieniu kopii `tools/snapshot_state.py`.
+- **Obciążenie VPS.** Na Twoim komputerze jeden wybór na procesorze zajmuje ok. 21 ms. VPS może być wolniejszy, a serwer Minecraft też potrzebuje procesora i pamięci. Zaczynamy od jednej decyzji co 3 sekundy i mierzymy. Parametry VPS są do ustalenia.
+- **Zapis przy zatrzymaniu.** `bot.py` nie obsługuje SIGTERM, więc `systemctl stop` może zgubić ostatnie zmiany w mózgu. Naprawiamy to w etapie 5.
+- **Badania.** Gotowe wyniki dotyczą mózgu niewyuczonego, więc mod ich nie zmienia. Zmiana kodu Muchy unieważnia jednak przygotowany folder `na-zywo`: na tym branchu program odmówi startu. Eksperyment uruchamiamy z `mucha-tpp`, gdzie jest zapisany kod sprzed moda (commit `c9e8e36`).
+- **Prywatność.** Mucha uczy się z czatu w grze, więc przy pierwszym wejściu gracz dostaje o tym informację. Dziennik decyzji nadal nie zapisuje treści ani nicków, a identyfikatory graczy zamienia na pseudonimy.
+
+## Wersje
+
+Minecraft 1.21.1, NeoForge 21.1.269, ModDevGradle 2.0.152, Gradle 9.2.1, Java 21 (jest już na komputerze). Mod nie potrzebuje dodatkowych bibliotek: Java 21 ma wbudowanego klienta WebSocket, a Mucha używa już `aiohttp`.

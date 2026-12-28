@@ -253,6 +253,13 @@ class WebUIConfig:
 
 
 @dataclass(slots=True)
+class MinecraftConfig:
+    enabled: bool = False
+    port: int = 8766
+    token_env: str = "MUCHA_MINECRAFT_TOKEN"
+
+
+@dataclass(slots=True)
 class Config:
     brain: BrainConfig
     language: LanguageConfig
@@ -261,6 +268,7 @@ class Config:
     discord: DiscordConfig
     console_ui: ConsoleUIConfig
     web_ui: WebUIConfig
+    minecraft: MinecraftConfig
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -337,4 +345,5 @@ def load_config(path: str | Path = "config.toml") -> Config:
         discord=DiscordConfig(**d),
         console_ui=ConsoleUIConfig(**cui),
         web_ui=WebUIConfig(**wui),
+        minecraft=MinecraftConfig(**raw.get("minecraft", {})),
     )

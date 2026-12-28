@@ -46,6 +46,7 @@ from .connectome import Connectome
 from .console_ui import ConsoleBrainUI
 from .decision_log import DecisionLog, run_info
 from .episodic import VoiceEpisodicMemory
+from .minecraft_bridge import MinecraftBridge
 from .language import OnlineLanguage
 from .web_ui import WebDashboard
 
@@ -345,6 +346,12 @@ class MuchaClient(discord.Client):
             config_provider=self._dashboard_config_snapshot,
             config_updater=self._dashboard_update_config,
         )
+        self.minecraft: MinecraftBridge | None = None
+        if cfg.minecraft.enabled:
+            self.minecraft = MinecraftBridge(
+                port=cfg.minecraft.port,
+                token_env=cfg.minecraft.token_env,
+            )
 
     def _dashboard_config_snapshot(self) -> dict:
         brain_fields = [
@@ -3650,6 +3657,8 @@ class MuchaClient(discord.Client):
                 self.random_audio_loop.start()
             if self.cfg.voice.tts_enabled:
                 self.tts_loop.start()
+        if self.minecraft is not None:
+            await self.minecraft.start()
 
     async def on_ready(self):
         m = self.connectome.metadata
@@ -3702,6 +3711,8 @@ class MuchaClient(discord.Client):
                 self.stt_segment_loop.cancel()
             with self._stt_buffer_lock:
                 self._stt_buffers.clear()
+            if self.minecraft is not None:
+                await self.minecraft.stop()
             await self.web_ui.stop()
             self.console_ui.stop()
             self.brain.save()
