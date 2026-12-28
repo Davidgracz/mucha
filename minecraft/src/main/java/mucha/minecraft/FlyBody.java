@@ -1,11 +1,14 @@
 package mucha.minecraft;
 
+import java.util.Map;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -36,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public class FlyBody extends PathfinderMob implements FlyingAnimal {
     /** Co mózg kazał zrobić. */
-    enum Order { STAY, FLY, LAND }
+    enum Order { STAY, FLY, LAND, STEER }
 
     static final double MAX_FLIGHT = 48.0;
 
@@ -56,6 +59,11 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private static final int PERCH_RETRY_TICKS = 40;
     /** Przytrzymany przycisk myszy nie zasypie mózgu dotknięciami. */
     private static final int TOUCH_TICKS = 10;
+    /** Tryb neuronów. Bez nowego odczytu przez sekundę mucha przestaje lecieć. */
+    private static final int STEERING_TICKS = 20;
+    private static final int ESCAPE_TICKS = 12;
+    private static final int HOP_TICKS = 12;
+    private static final float MAX_TURN = 9.0F;
 
     /** Nowe ciało nie ma jeszcze mózgu, więc najpierw siada. */
     private Order order = Order.LAND;
@@ -74,6 +82,15 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Nullable private Vec3 lastPerch;
     /** Skąd przyszło ostatnie uderzenie, dopóki mózg się o nim nie dowie. */
     @Nullable private Vec3 hurtFrom;
+    /** To samo uderzenie dla oczu, patrz {@link Senses#vision}. */
+    @Nullable private Vec3 bumpFrom;
+    /** Odległości z poprzedniego spojrzenia, żeby zmierzyć szybkość zbliżania. */
+    Map<UUID, Double> distances = Map.of();
+    @Nullable private Steering steering;
+    private int steeringEnds;
+    private int hopEnds;
+    private int escapeEnds;
+    private int escapeTurn;
 
     public FlyBody(EntityType<? extends FlyBody> type, Level level) {
         super(type, level);
@@ -117,8 +134,87 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         begin(Order.STAY);
     }
 
+    // ---- lot z neuronów ----------------------------------------------------
+
+    /** Odczyt neuronów ruchu: skręt i ucieczka w prawo dodatnie, wszystko w -1..1. */
+    record Steering(float turn, float speed, float lift, float escape, boolean land, boolean takeoff) {}
+
+    /**
+     * Mózg nie podaje celu, tylko skręt, prędkość i siłę lotu. Ciało dba już tylko o to,
+     * żeby nie wlecieć w ścianę i nie zgubić się daleko od graczy.
+     */
+    void steer(Steering next) {
+        if (next.escape != 0.0F && tickCount >= escapeEnds) {
+            escapeEnds = tickCount + ESCAPE_TICKS;
+            // Ostro w bok, a nie dokładnie w tył, tak jak robi to mucha.
+            escapeTurn = Math.round(next.escape * 120.0F / ESCAPE_TICKS * 2.0F);
+        }
+        boolean sitting = onGround() || order == Order.LAND;
+        if (sitting && !next.takeoff) return;
+        if (!sitting && next.land && tickCount >= escapeEnds) {
+            land();
+            return;
+        }
+        if (order != Order.STEER) {
+            begin(Order.STEER);
+            hopEnds = onGround() ? tickCount + HOP_TICKS : tickCount; // podskok tylko z ziemi
+        }
+        steering = next;
+        steeringEnds = tickCount + STEERING_TICKS;
+    }
+
+    boolean isFleeing() {
+        return tickCount < escapeEnds;
+    }
+
+    private void glide() {
+        setNoGravity(true);
+        if (tickCount > steeringEnds) { // mózg zamilkł
+            stay();
+            return;
+        }
+        if (onGround() && tickCount > hopEnds) {
+            land();
+            return;
+        }
+        boolean fleeing = isFleeing();
+        float turn = fleeing && escapeEnds - tickCount > ESCAPE_TICKS / 2 ? escapeTurn : steering.turn * MAX_TURN;
+        Vec3 home = Senses.leash(this);
+        if (home != null) turn = Mth.clamp((float) Senses.azimuth(this, home), -MAX_TURN, MAX_TURN);
+        Vec3 ahead = Vec3.directionFromRotation(0.0F, getYRot() + turn);
+        double speed = fleeing ? 0.4 : 0.05 + 0.15 * steering.speed;
+        double height = Senses.altitude(this);
+        double wanted = 2.0 + 2.0 * steering.lift + (fleeing ? 1.5 : 0.0);
+        double climb = Mth.clamp((wanted - height) * 0.1, -0.12, 0.15);
+        if (tickCount <= hopEnds) climb = 0.15;
+        if (!Senses.clear(this, ahead, 1.0 + speed * 5.0)) {
+            if (Senses.clear(this, ahead.add(0.0, 0.8, 0.0).normalize(), 2.0)) {
+                climb = 0.18;
+                speed *= 0.4;
+            } else { // ściana: w bok, gdzie luźniej, a przy remisie tam, gdzie i tak skręca
+                boolean right = Senses.clear(this, Vec3.directionFromRotation(0.0F, getYRot() + 60.0F), 2.0);
+                boolean left = Senses.clear(this, Vec3.directionFromRotation(0.0F, getYRot() - 60.0F), 2.0);
+                turn = (right == left ? turn >= 0.0F : right) ? 2 * MAX_TURN : -2 * MAX_TURN;
+                ahead = Vec3.directionFromRotation(0.0F, getYRot() + turn);
+                speed *= 0.2;
+            }
+        }
+        setYRot(getYRot() + turn);
+        yBodyRot = yHeadRot = getYRot();
+        setXRot(0.0F);
+        setDeltaMovement(ahead.x * speed, climb, ahead.z * speed);
+    }
+
+    /** Skąd przyszedł cios, raz na każde uderzenie. */
+    @Nullable Vec3 takeBump() {
+        Vec3 from = bumpFrom;
+        bumpFrom = null;
+        return from;
+    }
+
     private void begin(Order next) {
         order = next;
+        steering = null;
         target = null;
         perch = null;
         failedPaths = stuckTicks = 0;
@@ -132,7 +228,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
 
     /** Czy jest w drodze. */
     boolean isBusy() {
-        return order == Order.FLY || order == Order.LAND && !onGround();
+        return order == Order.FLY || order == Order.STEER || order == Order.LAND && !onGround();
     }
 
     // ---- mowa i ból --------------------------------------------------------
@@ -151,7 +247,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         boolean hurt = super.hurt(source, amount);
         if (hurt && !level().isClientSide) {
             Entity attacker = source.getEntity();
-            hurtFrom = attacker != null ? attacker.position() : position();
+            hurtFrom = bumpFrom = attacker != null ? attacker.position() : position();
             if (isAlive()) MuchaServer.onTouch(this, "hit", attacker instanceof Player player ? player : null);
             MuchaServer.onHurt(this);
         }
@@ -176,12 +272,12 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack item = player.getItemInHand(hand);
-        boolean offer = Senses.sweet(item);
+        boolean offer = Senses.sweet(item) || Senses.bitter(item);
         if (!offer && (!item.isEmpty() || hand != InteractionHand.MAIN_HAND)) return super.mobInteract(player, hand);
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (!awake || tickCount < nextTouchTick) return InteractionResult.CONSUME;
         nextTouchTick = tickCount + TOUCH_TICKS;
-        MuchaServer.onTouch(this, offer ? "offer" : "pet", player);
+        MuchaServer.onTouch(this, !offer ? "pet" : Senses.bitter(item) ? "offer_bitter" : "offer", player);
         return InteractionResult.CONSUME;
     }
 
@@ -239,6 +335,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
             case FLY -> fly();
             case LAND -> descend();
             case STAY -> setNoGravity(!onGround());
+            case STEER -> glide();
         }
         boolean resting = order == Order.LAND && (onGround() || perch == null);
         entityData.set(SLEEPING, !awake && resting);

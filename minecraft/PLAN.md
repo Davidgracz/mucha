@@ -50,6 +50,8 @@ Każdy kończy się czymś, co da się sprawdzić.
 4. ✅ **Uczenie.** Karmienie, głaskanie, uderzenia, łączenie kont i odradzanie po śmierci. Gotowe, gdy nagroda z gry zmienia sympatię tej samej osoby na Discordzie.
 5. ✅ **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS. Wynik jest w „Pomiar na VPS”.
 
+6. **Prawdziwe neurony.** Tryb `control = "neurons"`: zmysły i ruch na neuronach o znanej roli zamiast wyboru z listy. Kod, testy i porównanie z siecią przetasowaną są na gałęzi `minecraft-neurony`. Zostało wdrożenie na VPS i pomiar w grze.
+
 Pierwsza wersja do zabawy jest po etapie 3.
 
 ## Pomiar na VPS

@@ -13,13 +13,34 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.2.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.3.0.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
 Mod łączy się tylko z `127.0.0.1`, więc Mucha musi działać na tej samej maszynie z włączonym mostem (główny `README.md`, „Most do Minecrafta"). Token podaje się serwerowi gry w zmiennej `MUCHA_MINECRAFT_TOKEN` albo w `config/mucha-common.toml`. Gracze go nie potrzebują i nie dostają. Port zmienia `MUCHA_MINECRAFT_PORT` albo ten sam plik.
 
 Bez połączenia mucha siada w najbliższym bezpiecznym miejscu i śpi. Mod sam próbuje połączyć się ponownie, najpóźniej co 30 sekund, a po odrzuconym tokenie co minutę.
+
+## Dwa tryby sterowania
+
+Ustawia się je u bota: `control` w sekcji `[minecraft]`.
+
+- **`"options"` (domyślny):** co 3 sekundy sieć wybiera jedną z możliwości podanych przez kod.
+- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0; ze starszym bot sam wraca do wyboru z listy.
+
+| Co się dzieje w grze | Neurony zmysłów | Neurony ruchu | Skutek |
+|---|---|---|---|
+| widzi gracza | LC9, LC10a | DNp09, DNa02 | skręca i leci w jego stronę |
+| coś szybko się zbliża albo ją uderza | LC4, LPLC2 | DNp01, DNp02, DNp04, DNp11 | ucieka w przeciwną stronę |
+| zbliża się ściana albo ziemia | LPLC4 | DNp07, DNp10 | ląduje |
+| czuje cukier albo gorycz | LB3, LB2d, LB1 | MN9 | wysuwa ssawkę i je, albo nie |
+| nic szczególnego | - | DNg02 | siła lotu, czyli wysokość |
+
+W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo stój, wtedy podleci sama. Osoba, którą lubi, płoszy ją mniej, a nielubiana bardziej. Gorzkie rzeczy (oko pająka, zgniłe mięso, trujący ziemniak) też można jej podać.
+
+**Co dalej robi kod:** mierzy odległości i kąty, ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
+
+Lot liczy się na tych samych połączeniach i z tym samym wyuczeniem co mózg na Discordzie, ale jako osobna, szybsza aktywność. Inaczej Mucha na Discordzie szybciej by zapominała. Porównanie z siecią przetasowaną: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
 
 ## Jak ją oswoić
 
@@ -75,6 +96,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 |---|---|
 | `senses` | `busy`, `night`, `rain`, `hurt`, `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
 | `chat` | `id`, `name`, `text` |
+| `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt` |
 | `touch` | `kind`: `offer`, `fed`, `pet`, `hit`, `kill`; `id`, `name` (bez nich: krzywda bez winnego) |
 | `link` | `id`, `name` |
 
@@ -85,6 +107,8 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `land`, `stay` | siada, zostaje |
 | `eat` z `player` | zjada jedną sztukę z ręki gracza |
 | `emote` z `mood` | `happy`, `angry` albo `refuse` |
+| `look` z `seconds` | mod ma przez tyle sekund przysyłać `vision` |
+| `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff` | odczyt neuronów ruchu, ważny przez sekundę |
 | `link_code` z `player`, `code`; `linked` z `player`, `name` | wiadomość tylko dla tego gracza |
 | `say` z `text` | czat i dymek nad głową |
 | `bubble` z `text` | sam dymek: to, co Mucha mówi na kanale głosowym Discorda |
@@ -101,6 +125,6 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 16 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 22 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runZdjecia` otwiera grę na pół minuty i zapisuje zdjęcia muchy w `run/zdjecia/screenshots`. Tekstury i pokój testowy tworzą skrypty z `narzedzia/`.

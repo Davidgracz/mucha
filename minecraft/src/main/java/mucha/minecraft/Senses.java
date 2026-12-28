@@ -3,11 +3,15 @@ package mucha.minecraft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -102,6 +106,106 @@ final class Senses {
             .sorted(Comparator.comparingDouble(entity -> entity.distanceToSqr(fly)))
             .limit(limit)
             .toList();
+    }
+
+    // ---- oczy: tryb neuronów -------------------------------------------------
+
+    /** Na tyle bloków widać powierzchnię, do której się zbliża. */
+    private static final double SURFACE = 6.0;
+
+    /**
+     * Co Mucha widzi w tej chwili. Same pomiary: kierunek, odległość, szybkość zbliżania.
+     * Mózg zamienia je na pobudzenie neuronów wzroku.
+     */
+    static JsonObject vision(FlyBody fly, int ticks) {
+        Level level = fly.level();
+        JsonObject vision = new JsonObject();
+        vision.addProperty("type", "vision");
+        vision.addProperty("air", !fly.onGround());
+        vision.addProperty("light", Math.max(0.2, level.getMaxLocalRawBrightness(fly.blockPosition()) / 15.0));
+        vision.addProperty("rain", level.isRainingAt(fly.blockPosition()));
+
+        JsonArray objects = new JsonArray();
+        Map<UUID, Double> seen = new HashMap<>();
+        for (Player player : near(level.players().stream().filter(Senses::noticeable).toList(), fly, PLAYERS, MAX_PLAYERS)) {
+            JsonObject row = object("player", player, fly, ticks, seen);
+            if (row == null) continue;
+            row.addProperty("id", player.getUUID().toString());
+            row.addProperty("food", sweet(player.getMainHandItem()) || sweet(player.getOffhandItem()));
+            objects.add(row);
+        }
+        for (LivingEntity monster : near(level.getEntitiesOfClass(LivingEntity.class,
+            fly.getBoundingBox().inflate(MONSTERS), entity -> entity instanceof Enemy && entity.isAlive()), fly, MONSTERS, MAX_MONSTERS)) {
+            JsonObject row = object("monster", monster, fly, ticks, seen);
+            if (row != null) objects.add(row);
+        }
+        fly.distances = seen;
+        vision.add("objects", objects);
+
+        Vec3 from = fly.position().add(0.0, 0.2, 0.0);
+        Vec3 ahead = Vec3.directionFromRotation(0.0F, fly.getYRot());
+        double front = clip(fly, from, from.add(ahead.scale(SURFACE))).distanceTo(from);
+        double below = clip(fly, from, from.subtract(0.0, SURFACE, 0.0)).distanceTo(from);
+        Vec3 motion = fly.getDeltaMovement().scale(20.0);
+        double frontSpeed = front < SURFACE ? Math.max(0.0, motion.dot(ahead)) : 0.0;
+        double belowSpeed = below < SURFACE ? Math.max(0.0, -motion.y) : 0.0;
+        boolean wall = frontSpeed / Math.max(0.3, front) > belowSpeed / Math.max(0.3, below);
+        JsonObject surface = new JsonObject();
+        surface.addProperty("distance", wall ? front : below);
+        surface.addProperty("closing", wall ? frontSpeed : belowSpeed);
+        vision.add("surface", surface);
+
+        Vec3 fire = nearestFire(fly);
+        if (fire != null) vision.addProperty("fire", fire.distanceTo(fly.position()));
+        Vec3 attack = fly.takeBump();
+        if (attack != null) vision.addProperty("hurt", azimuth(fly, attack));
+        return vision;
+    }
+
+    @Nullable private static JsonObject object(String kind, LivingEntity entity, FlyBody fly, int ticks, Map<UUID, Double> seen) {
+        if (!fly.hasLineOfSight(entity)) return null;
+        // Liczy się najbliższa część ciała, a nie stopy.
+        double distance = Math.sqrt(entity.getBoundingBox().distanceToSqr(fly.getEyePosition()));
+        Double before = fly.distances.get(entity.getUUID());
+        seen.put(entity.getUUID(), distance);
+        JsonObject row = new JsonObject();
+        row.addProperty("kind", kind);
+        row.addProperty("azimuth", azimuth(fly, entity.position()));
+        row.addProperty("distance", distance);
+        row.addProperty("closing", before == null ? 0.0 : (before - distance) * 20.0 / ticks);
+        row.addProperty("size", entity.getBbHeight());
+        return row;
+    }
+
+    /** Kąt w poziomie względem ciała, w prawo dodatni. */
+    static double azimuth(FlyBody fly, Vec3 where) {
+        Vec3 to = where.subtract(fly.position());
+        double yaw = Math.toDegrees(Math.atan2(-to.x, to.z));
+        return Mth.wrapDegrees(yaw - fly.getYRot());
+    }
+
+    /** Wysokość lotu nad ziemią; z dala od ziemi mucha schodzi niżej. */
+    static double altitude(FlyBody fly) {
+        Vec3 from = fly.position().add(0.0, 0.2, 0.0);
+        return clip(fly, from, from.subtract(0.0, 24.0, 0.0)).distanceTo(from);
+    }
+
+    static boolean clear(FlyBody fly, Vec3 direction, double distance) {
+        Vec3 from = fly.position().add(0.0, 0.2, 0.0);
+        Vec3 to = from.add(direction.scale(distance));
+        BlockPos block = BlockPos.containing(to);
+        return fly.level().isLoaded(block) && fly.level().getWorldBorder().isWithinBounds(block)
+            && clip(fly, from, to).distanceTo(to) < 0.01;
+    }
+
+    /** Kierunek do najbliższego gracza, gdy Mucha odleciała za daleko. Null, gdy jest blisko. */
+    @Nullable static Vec3 leash(FlyBody fly) {
+        Player nearest = fly.level().getNearestPlayer(fly, -1.0);
+        return nearest == null || nearest.distanceTo(fly) <= LEASH ? null : nearest.position();
+    }
+
+    static boolean bitter(ItemStack item) {
+        return item.is(Items.SPIDER_EYE) || item.is(Items.ROTTEN_FLESH) || item.is(Items.POISONOUS_POTATO);
     }
 
     private static JsonObject point(Vec3 where) {

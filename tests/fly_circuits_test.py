@@ -1,0 +1,165 @@
+"""Tryb neuronów: czy prawdziwe obwody muchy prowadzą od zmysłu do ruchu."""
+import asyncio
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+
+import numpy as np
+
+from mucha.brain import FlyBrain
+from mucha.config import load_config
+from mucha.connectome import Connectome
+from mucha.fly_circuits import FlyCircuits
+from mucha.minecraft_mind import MinecraftMind
+from mucha.minecraft_senses import feel, see
+
+ALA = "0b0f3a52-7d7e-4a51-9d0c-000000000001"
+
+
+def geometry():
+    def player(azimuth, distance=8.0, closing=0.0, **more):
+        return see([dict(azimuth=azimuth, distance=distance, closing=closing, size=1.8, **more)])
+
+    left, right = player(-60)["object"]
+    assert left > 0 and right == 0 and player(60)["object"] == (0.0, left)
+    assert player(0)["object"][0] == player(0)["object"][1] > 0
+    assert player(180)["object"] == (0.0, 0.0), "widzi za plecami"
+    assert player(0)["loom"] == (0.0, 0.0) and player(0, closing=-5.0)["loom"] == (0.0, 0.0)
+    assert sum(player(0, 3.0, 5.6)["loom"]) > sum(player(0, 3.0, 1.3)["loom"]) > 0
+    assert player(0, pull=0.0)["object"] == (0.0, 0.0)
+    assert see([]) == {"object": (0.0, 0.0), "loom": (0.0, 0.0)}
+    assert feel({}) == {}
+    hurt = feel({"hurt": -90.0})
+    assert hurt["loom"][0] > hurt["loom"][1] and "touch" in hurt
+    assert "surface" in feel({"air": True, "surface": {"distance": 1.0, "closing": 3.0}})
+    assert "surface" not in feel({"air": False, "surface": {"distance": 1.0, "closing": 3.0}})
+
+
+def circuits(body):
+    def run(inputs, ticks):
+        for _ in range(25):
+            body.tick({})
+        return [body.tick(inputs) for _ in range(ticks)]
+
+    danger, safe = (0.5, 0.0), (0.0, 0.5)
+    for _ in range(3):
+        assert any(m.escape > 0 for m in run({"loom": danger}, 6)), "nie ucieka w prawo"
+        assert any(m.escape < 0 for m in run({"loom": safe}, 6)), "nie ucieka w lewo"
+        assert any(m.land for m in run({"surface": (0.4, 0.4)}, 8)), "nie ląduje"
+    left = np.mean([m.turn for _ in range(4) for m in run({"object": danger}, 10)[4:]])
+    right = np.mean([m.turn for _ in range(4) for m in run({"object": safe}, 10)[4:]])
+    print("skręt: obiekt z lewej %.2f, z prawej %.2f" % (left, right))
+    assert left < -0.2 and right > 0.2
+    sugar = sum(any(m.feed for m in run({"sugar": (0.5, 0.5)}, 30)) for _ in range(6))
+    bitter = sum(any(m.feed for m in run({"bitter": (0.5, 0.5)}, 30)) for _ in range(6))
+    print("ssawka: cukier", sugar, "z 6, gorycz", bitter, "z 6")
+    assert sugar >= 4 and bitter == 0
+    calm = [body.tick({}) for _ in range(150)]
+    assert not any(m.escape for m in calm), "ucieka bez powodu"
+    values, strength = body.trace()[0], body.trace()[1]
+    assert len(set(values.tolist())) == 4096 and strength[0] >= strength[-1] > 0
+
+
+def dead_network(brain, body):
+    """Bez połączeń zmysły do niczego nie prowadzą: ruchu nie wymyśla kod."""
+    matrix, body.matrix = body.matrix, body.matrix * 0
+    body.calibrate()
+    for key in ("loom", "surface", "sugar"):
+        for _ in range(20):
+            m = body.tick({key: (0.5, 0.5)})
+            assert not (m.escape or m.land or m.feed), key
+    body.matrix = matrix
+    body.calibrate()
+
+
+async def mind_uses_neurons(brain, body):
+    sent = []
+
+    async def send(kind, **data):
+        json.dumps(data)
+        sent.append((kind, data))
+        return True
+
+    affinity = {}
+    client = SimpleNamespace(
+        brain=brain, paused=False, decisions=None,
+        cfg=SimpleNamespace(minecraft=SimpleNamespace(control="neurons")),
+        language=SimpleNamespace(minecraft_links=dict),
+        minecraft=SimpleNamespace(send=send),
+        _user_affinity=lambda who: affinity.get(who, 0.0), _discord_name=lambda who: None,
+    )
+    mind = MinecraftMind(client)
+    mind._circuits = body
+    assert not mind._flying(), "bez obrazu z moda ma działać stary tryb"
+    row = dict(kind="player", id=ALA, azimuth=-60.0, distance=3.0, closing=2.0, size=1.8)
+    vision = {"type": "vision", "air": True, "light": 1.0, "objects": [row]}
+    await mind.receive(vision)
+    assert mind._flying()
+
+    # Sympatia zmienia czułość oczu, a potwór nigdy nie przyciąga.
+    who, seen = mind.who_is(ALA), {}
+    for value in (-0.8, 0.0, 0.8):
+        affinity[who] = value
+        seen[value] = mind._stimuli(vision)
+    assert seen[-0.8]["object"][0] < seen[0.0]["object"][0] < seen[0.8]["object"][0]
+    assert seen[-0.8]["loom"][0] > seen[0.0]["loom"][0] > seen[0.8]["loom"][0]
+    monster = mind._stimuli({**vision, "objects": [{**row, "kind": "monster"}]})
+    assert monster["object"] == (0.0, 0.0) and monster["loom"][0] > 0
+
+    # Smak trafia na język, a je dopiero, gdy sieć wysunie ssawkę.
+    affinity.clear()
+    person = SimpleNamespace(id=who, display_name="Ala", bot=False)
+    await mind._offered(person, ALA)
+    assert not sent and mind._stimuli(vision)["sugar"][0] > 0
+    for _ in range(60):
+        empty = {**vision, "objects": []}
+        await mind._steer(body.tick(mind._stimuli(empty)), empty)
+        if any(kind == "eat" for kind, _ in sent):
+            break
+    assert ("eat", {"player": ALA}) in sent and mind._taste is None
+    steer = next(data for kind, data in sent if kind == "steer")
+    assert set(steer) == {"turn", "speed", "lift", "escape", "land", "takeoff"}
+    assert mind._recent_act()[1] is not None
+
+    # Pętla lotu działa sama i kończy się razem z botem.
+    sent.clear()
+    mind._flight = asyncio.create_task(mind._fly())
+    for _ in range(600):
+        if any(kind == "steer" for kind, _ in sent):
+            break
+        await mind.receive(vision)
+        await asyncio.sleep(0.05)
+    assert any(kind == "steer" for kind, _ in sent)
+    await mind.stop()
+
+
+def main():
+    geometry()
+    cfg = load_config(ROOT / "config.toml")
+    assert cfg.minecraft.control == "options", "nowy tryb ma być domyślnie wyłączony"
+    cfg.brain.backend = "cpu"
+    with tempfile.TemporaryDirectory() as folder:
+        cfg.brain.state_file = Path(folder) / "brak.npz"
+        brain = FlyBrain(Connectome.load(ROOT / "data" / "connectome"), cfg.brain)
+        discord = np.array(brain.state)
+        body = FlyCircuits(brain)
+        body.calibrate()
+        circuits(body)
+        dead_network(brain, body)
+        asyncio.run(mind_uses_neurons(brain, body))
+        assert np.array_equal(discord, np.array(brain.state)), "lot zmienił aktywność mózgu Discorda"
+        start = time.perf_counter()
+        for _ in range(20):
+            body.tick({})
+        print("jedno spojrzenie: %.0f ms" % ((time.perf_counter() - start) * 50))
+    print("FLY CIRCUITS TEST OK")
+
+
+if __name__ == "__main__":
+    main()

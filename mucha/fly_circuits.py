@@ -1,0 +1,193 @@
+"""Ruch Muchy w Minecrafcie na prawdziwych neuronach muszki owocowej.
+
+Gra pobudza neurony zmysłów o znanym typie (wzrok, smak, dotyk), a ruch odczytuje
+się z neuronów zstępujących i ruchowych, które robią to samo u prawdziwej muchy.
+Pomiędzy jest tylko connectome: kod nie podaje listy możliwości i nie wybiera.
+
+Zmysły                                  Ruch
+  LC9, LC10a   obiekt w polu widzenia     DNp09              pościg i skręt w jego stronę
+  LC4, LPLC2   coś szybko rośnie w oczach DNp01/02/04/11     ucieczka
+  LPLC4        zbliża się powierzchnia    DNp07, DNp10       lądowanie
+  LB3, LB2d    cukier                     DNa02              skręcanie
+  LB1          gorycz                     DNg02              siła lotu
+  BM_*         dotyk                      MN9                wysunięcie ssawki
+
+Aktywność tej części liczona jest osobno, bo ruch wymaga ok. 10 kroków na sekundę,
+a mózg na Discordzie robi ich 2-3 i przyspieszony szybciej by zapominał. Połączenia
+i wszystko, czego Mucha się nauczyła, są wspólne.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+STEPS = 2             # kroków sieci na jedno spojrzenie (5 spojrzeń na sekundę)
+WARMUP = 80
+CALIBRATION = 300     # kroki w spoczynku: zwykły poziom każdego neuronu ruchu
+ADAPTATION = 1 / 300  # neurony przyzwyczajają się w ok. 30 s
+
+# Progi w odchyleniach standardowych od zwykłego poziomu danego neuronu.
+ESCAPE_Z = 5.0
+LAND_Z = 3.0
+FEED_Z = 2.5
+TAKEOFF_Z = 2.0
+
+# Jak ostro skręcać przy danej różnicy między lewą a prawą stroną.
+PURSUIT_GAIN = 0.35
+STEER_GAIN = 0.15
+
+# MN9 nie ma nazwy w tabeli typów; to te dwa neurony z FlyWire (typ CB0701).
+MN9 = {"left": 720575940618238523, "right": 720575940660219265}
+
+SENSES = {
+    "object": ("LC9", "LC10a"),
+    "loom": ("LC4", "LPLC2"),
+    "surface": ("LPLC4",),
+    "sugar": ("LB3", "LB2d"),
+    "bitter": ("LB1a", "LB1b", "LB1c", "LB1e"),
+    "smell": ("ORN_DM1", "ORN_VA2", "ORN_DM4"),
+    "heat": ("TRN_VP2",),
+    "rain": ("HRN_VP5",),
+}
+SENSES_BY_CLASS = {"touch": "head_bristle"}
+MOTOR = {
+    "escape": ("DNp01", "DNp02", "DNp04", "DNp11"),
+    "pursuit": ("DNp09",),
+    "steer": ("DNa02",),
+    "land": ("DNp07", "DNp10"),
+    "power": ("DNg02",),
+}
+SIDES = ("left", "right")
+
+
+@dataclass(slots=True)
+class Movement:
+    """Co mówią neurony ruchu. Kąty dodatnie są w prawo."""
+
+    turn: float      # -1..1
+    speed: float     # 0..1
+    lift: float      # -1..1: siła lotu, czyli jak wysoko
+    escape: float    # -1..1: w którą stronę uciekać; 0, gdy nie ucieka
+    land: bool
+    takeoff: bool
+    feed: bool
+    levels: dict[str, float]
+
+
+def _group(types: np.ndarray, side: np.ndarray, names: tuple[str, ...]) -> tuple:
+    mask = np.zeros(len(types), dtype=bool)
+    for name in names:
+        # DNg02 dzieli się na DNg02_a, DNg02_b itd.
+        mask |= (types == name) | np.char.startswith(types, name + "_")
+    return tuple(np.flatnonzero(mask & (side == s)).astype(np.int32) for s in SIDES)
+
+
+class FlyCircuits:
+    """Szybka aktywność tego samego connectome, z prawdziwym wejściem i wyjściem."""
+
+    def __init__(self, brain, seed: int | None = None):
+        meta = brain.c.neuron_meta
+        if not meta:
+            raise ValueError("Brak opisu neuronów (neuron_meta.npz)")
+        types = np.asarray(meta["primary_type"]).astype(str)
+        side = np.asarray(meta["side"]).astype(str)
+        sub = np.asarray(meta["sub_class"]).astype(str)
+        self.senses = {k: _group(types, side, v) for k, v in SENSES.items()}
+        for key, name in SENSES_BY_CLASS.items():
+            self.senses[key] = tuple(
+                np.flatnonzero((sub == name) & (side == s)).astype(np.int32) for s in SIDES
+            )
+        self.motor = {k: _group(types, side, v) for k, v in MOTOR.items()}
+        ids = np.asarray(brain.c.root_ids)
+        self.motor["feed"] = tuple(np.flatnonzero(ids == MN9[s]).astype(np.int32) for s in SIDES)
+        empty = [k for k, v in {**self.senses, **self.motor}.items() if any(len(x) == 0 for x in v)]
+        if empty:
+            raise ValueError(f"W danych connectome brakuje neuronów: {', '.join(empty)}")
+
+        self.brain = brain
+        self.matrix = brain._runtime_matrix_cpu
+        self.rng = np.random.default_rng(brain.cfg.seed if seed is None else seed)
+        self.state = np.zeros(brain.c.n_neurons, dtype=np.float32)
+        self.eligibility = np.zeros_like(self.state)
+        self._cells = np.concatenate([x for pair in self.motor.values() for x in pair])
+        self._mean = np.zeros(len(self._cells), dtype=np.float32)
+        self._spread = np.ones(len(self._cells), dtype=np.float32)
+        self.ready = False
+
+    def calibrate(self) -> None:
+        """Poznaje zwykły poziom neuronów ruchu, gdy nic się nie dzieje."""
+        for _ in range(WARMUP):
+            self._step({})
+        rest = np.empty((CALIBRATION, len(self._cells)), dtype=np.float32)
+        for row in rest:
+            self._step({})
+            row[:] = self.state[self._cells]
+        self._mean = rest.mean(0)
+        self._spread = rest.std(0) + 1e-3
+        self.ready = True
+
+    def _step(self, inputs: dict[str, tuple[float, float]]) -> None:
+        brain = self.brain
+        for key, sides in inputs.items():
+            for cells, value in zip(self.senses[key], sides):
+                if value > 0.0:
+                    self.state[cells] += np.float32(min(0.5, value))
+        spread = self.matrix.dot(self.state)
+        if brain._synaptic_delta_map:  # czego nauczyły się połączenia
+            learned = brain.synaptic_matrix
+            learned = learned.get() if hasattr(learned, "get") else learned
+            spread = spread + learned.dot(self.state)
+        x = (
+            np.float32(brain.cfg.leak) * self.state
+            + np.float32(brain.cfg.propagation_gain) * spread
+            + np.asarray(brain.compute.to_cpu(brain.plastic_bias))
+            + self.rng.standard_normal(len(self.state), dtype=np.float32)
+            * np.float32(brain.cfg.noise)
+        )
+        self.state = np.tanh(x).astype(np.float32, copy=False)
+        self.eligibility = 0.94 * self.eligibility + 0.06 * np.abs(self.state)
+
+    def tick(self, inputs: dict[str, tuple[float, float]]) -> Movement:
+        """Jedno spojrzenie: zmysły (lewa, prawa) w 0..0.5 -> ruch."""
+        for _ in range(STEPS):
+            self._step(inputs)
+        now = self.state[self._cells]
+        z = (now - self._mean) / self._spread
+        self._mean += np.float32(ADAPTATION * STEPS) * (now - self._mean)
+        level, start = {}, 0
+        for key, pair in self.motor.items():
+            for side, cells in zip(SIDES, pair):
+                level[f"{key}:{side}"] = float(z[start:start + len(cells)].mean())
+                start += len(cells)
+        return self._decode(level)
+
+    @staticmethod
+    def _decode(level: dict[str, float]) -> Movement:
+        def pair(key):
+            return level[key + ":left"], level[key + ":right"]
+
+        (el, er), (pl, pr), (sl, sr) = pair("escape"), pair("pursuit"), pair("steer")
+        escape = 0.0
+        if max(el, er) >= ESCAPE_Z:
+            # Zagrożenie z lewej pobudza lewą stronę, a mucha ucieka w prawo.
+            escape = max(-1.0, min(1.0, (el - er) / ESCAPE_Z)) or 1.0
+        power = sum(pair("power")) / 2
+        return Movement(
+            turn=math.tanh(PURSUIT_GAIN * (pr - pl) + STEER_GAIN * (sr - sl)),
+            speed=1.0 / (1.0 + math.exp(-0.5 * (power + max(pl, pr, 0.0)))),
+            lift=math.tanh(0.5 * power),
+            escape=escape,
+            land=max(pair("land")) >= LAND_Z,
+            takeoff=bool(escape) or max(pl, pr) >= TAKEOFF_Z,
+            feed=sum(pair("feed")) / 2 >= FEED_Z,
+            levels=level,
+        )
+
+    def trace(self, count: int = 4096) -> tuple[np.ndarray, np.ndarray]:
+        """Które neurony ostatnio pracowały: tego dotyczy nagroda albo kara."""
+        strongest = np.argpartition(self.eligibility, -count)[-count:].astype(np.int32)
+        strongest = strongest[np.argsort(self.eligibility[strongest])[::-1]]
+        return strongest, self.eligibility[strongest].astype(np.float32)

@@ -22,6 +22,7 @@ from mucha.config import load_config
 from mucha.discord_bot import MuchaClient
 
 DISCORD = SimpleNamespace(id=111111111111111111, display_name="Ktoś z Discorda", bot=False)
+NEURONS = "neurony" in sys.argv[1:]  # druga próba: ruch z prawdziwych neuronów
 TOKEN_ENV = "MUCHA_MINECRAFT_TOKEN"
 LIMIT = 180
 
@@ -113,6 +114,8 @@ async def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
         client = make_client(folder)
+        if NEURONS:
+            client.minecraft_mind._neurons = True
         assert await client.minecraft.start()
         client.minecraft_mind.start()
         try:
@@ -131,7 +134,10 @@ async def play(client, file):
         "MUCHA_TEST_PLIK": str(file),
     }
     gradle = [str(HERE / "gradlew.bat")] if os.name == "nt" else ["sh", str(HERE / "gradlew")]
-    talking = asyncio.create_task(brain(client, file))
+    if NEURONS:
+        environment["MUCHA_TEST_NEURONY"] = "1"
+        client.paused = False
+    talking = asyncio.create_task(asyncio.sleep(0) if NEURONS else brain(client, file))
     game = await asyncio.create_subprocess_exec(
         *gradle, "--console=plain", "runGameTestServer", cwd=HERE, env=environment,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
@@ -149,7 +155,8 @@ async def play(client, file):
             traceback.print_exception(talking.exception())
         talking.cancel()
         raise SystemExit(f"TEST MODA NIE PRZESZEDŁ (gra: {game.returncode})")
-    print("\n".join(line for line in lines if "GAME TESTS COMPLETE" in line or "required tests" in line))
+    print("\n".join(line for line in lines if any(
+        x in line for x in ("GAME TESTS COMPLETE", "required tests", "NEURONY"))))
 
 
 asyncio.run(main())

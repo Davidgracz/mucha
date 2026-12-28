@@ -53,6 +53,9 @@ final class MuchaServer {
     @Nullable private static BridgeClient bridge;
     private static long lastSenses;
     private static int respawnTicks;
+    /** Do kiedy mózg chce obrazu z oczu; prośbę ponawia co kilka sekund. */
+    private static long lookUntil;
+    private static final int VISION_TICKS = 4;
     private static boolean manual;
 
     private MuchaServer() {}
@@ -60,6 +63,7 @@ final class MuchaServer {
     static void onStarted(ServerStartedEvent event) {
         manual = false;
         respawnTicks = RESPAWN_TICKS;
+        lookUntil = System.nanoTime();
         String token = MuchaConfig.token();
         if (token.isEmpty()) {
             Mucha.LOG.warn("Brak tokena mostu ({}), Mucha będzie spać", MuchaConfig.TOKEN_ENV);
@@ -84,8 +88,13 @@ final class MuchaServer {
             if (fly == null) fly = body(event.getServer());
             if (fly != null) obey(fly, message);
         }
-        if (manual || !bridge.connected() || System.nanoTime() - lastSenses < SENSES_NANOS) return;
+        if (manual || !bridge.connected()) return;
+        boolean see = lookUntil - System.nanoTime() > 0 && event.getServer().getTickCount() % VISION_TICKS == 0;
+        boolean sense = System.nanoTime() - lastSenses >= SENSES_NANOS;
+        if (!see && !sense) return;
         if (fly == null) fly = body(event.getServer());
+        if (see && fly != null && !fly.level().players().isEmpty()) bridge.send(Senses.vision(fly, VISION_TICKS));
+        if (!sense) return;
         // Bez graczy w tym świecie nie ma na co patrzeć i mózg nie traci na to czasu.
         if (fly != null && !fly.level().players().isEmpty()) look(fly);
     }
@@ -109,7 +118,8 @@ final class MuchaServer {
         if (!fly.getUUID().equals(data(((ServerLevel) fly.level()).getServer()).id)) return;
         JsonObject message = player == null ? new JsonObject() : person(player);
         message.addProperty("type", "touch");
-        message.addProperty("kind", kind);
+        message.addProperty("kind", kind.equals("offer_bitter") ? "offer" : kind);
+        if (kind.equals("offer_bitter")) message.addProperty("taste", "bitter");
         bridge.send(message);
     }
 
@@ -221,6 +231,10 @@ final class MuchaServer {
             case "emote" -> {
                 return emote(fly, text(message, "mood"));
             }
+            case "look" -> lookUntil = System.nanoTime() + (long) (Math.clamp(number(message, "seconds"), 0.0, 60.0) * 1e9);
+            case "steer" -> fly.steer(new FlyBody.Steering(
+                unit(message, "turn"), unit(message, "speed"), unit(message, "lift"), unit(message, "escape"),
+                flag(message, "land"), flag(message, "takeoff")));
             case "land" -> fly.land();
             case "stay" -> fly.stay();
             default -> {
@@ -230,12 +244,22 @@ final class MuchaServer {
         return true;
     }
 
+    /** Liczba w -1..1; wszystko inne to zero. */
+    private static float unit(JsonObject message, String key) {
+        double value = number(message, key);
+        return Double.isFinite(value) ? (float) Math.clamp(value, -1.0, 1.0) : 0.0F;
+    }
+
+    private static boolean flag(JsonObject message, String key) {
+        return text(message, key).equals("true");
+    }
+
     /** Zjada jedną sztukę z ręki, o ile gracz nadal ją podaje. */
     private static boolean eat(FlyBody fly, @Nullable Player player) {
         if (player == null || player.distanceTo(fly) > EAT_DISTANCE) return false;
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack item = player.getItemInHand(hand);
-            if (!Senses.sweet(item)) continue;
+            if (!Senses.sweet(item) && !Senses.bitter(item)) continue;
             boolean honey = item.is(Items.HONEY_BOTTLE);
             if (honey) player.setItemInHand(hand, ItemUtils.createFilledResult(item, player, Items.GLASS_BOTTLE.getDefaultInstance()));
             else item.consume(1, player);

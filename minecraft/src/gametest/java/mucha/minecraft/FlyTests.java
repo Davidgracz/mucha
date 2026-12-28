@@ -407,6 +407,185 @@ public final class FlyTests {
             .thenSucceed();
     }
 
+    // ---- tryb neuronów -----------------------------------------------------
+
+    private static final boolean NEURONS = "1".equals(System.getenv("MUCHA_TEST_NEURONY"));
+
+    private static FlyBody.Steering steering(double turn, boolean land, boolean takeoff) {
+        return new FlyBody.Steering((float) turn, 1.0F, 0.0F, 0.0F, land, takeoff);
+    }
+
+    /** Skręca i leci tak, jak każą neurony, a gdy zamilkną, zawisa. */
+    @GameTest(template = ROOM, timeoutTicks = 200)
+    public static void leci_tam_gdzie_skreca(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 3.0, 5.5, true);
+        helper.startSequence()
+            .thenExecuteFor(5, () -> fly.steer(steering(1.0, false, false)))
+            .thenExecute(() -> helper.assertTrue(fly.getYRot() > 20.0F && fly.order() == FlyBody.Order.STEER, "nie skręca w prawo"))
+            .thenExecuteFor(10, () -> fly.steer(steering(-1.0, false, false)))
+            .thenExecute(() -> helper.assertTrue(fly.getYRot() < 0.0F, "nie skręca w lewo"))
+            .thenIdle(25)
+            .thenExecute(() -> helper.assertTrue(fly.order() == FlyBody.Order.STAY, "leci bez mózgu"))
+            .thenSucceed();
+    }
+
+    @GameTest(template = ROOM, timeoutTicks = 400)
+    public static void siedzi_dopoki_neurony_nie_kaza_wstac(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        Vec3 start = fly.position();
+        fly.land();
+        helper.startSequence()
+            .thenWaitUntil(() -> helper.assertTrue(fly.onGround(), "nie siedzi"))
+            .thenExecuteFor(20, () -> fly.steer(steering(1.0, false, false)))
+            .thenExecute(() -> helper.assertTrue(fly.onGround() && fly.position().distanceTo(start) < 0.3, "sama wstała"))
+            .thenExecute(() -> fly.steer(steering(0.0, false, true)))
+            .thenWaitUntil(() -> helper.assertTrue(!fly.onGround() && fly.getY() > start.y + 0.5, "nie wystartowała"))
+            .thenExecute(() -> fly.steer(steering(0.0, true, false)))
+            .thenWaitUntil(() -> helper.assertTrue(fly.onGround() && fly.order() == FlyBody.Order.LAND, "nie usiadła"))
+            .thenSucceed();
+    }
+
+    /** Zagrożenie z lewej: skręt w prawo i szybki odlot. */
+    @GameTest(template = ROOM, timeoutTicks = 200)
+    public static void ucieka_w_bok(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        Vec3 start = fly.position();
+        helper.startSequence()
+            .thenIdle(5)
+            .thenExecute(() -> fly.steer(new FlyBody.Steering(0.0F, 0.0F, 0.0F, 1.0F, true, true)))
+            .thenIdle(8)
+            .thenExecute(() -> {
+                helper.assertTrue(fly.isFleeing() && fly.getYRot() > 80.0F, "zły kierunek: " + fly.getYRot());
+                helper.assertTrue(fly.position().distanceTo(start) > 1.0, "za wolno");
+            })
+            .thenSucceed();
+    }
+
+    @GameTest(template = ROOM, timeoutTicks = 300)
+    public static void nie_wlatuje_w_sciane(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 2.5, 3.5, true);
+        for (int x = 0; x < 11; x++) for (int y = 1; y < 8; y++) helper.setBlock(x, FLOOR + y, 8, Blocks.STONE);
+        double wall = helper.absoluteVec(new Vec3(0.0, 0.0, 8.0)).z;
+        helper.startSequence()
+            .thenExecuteFor(120, () -> {
+                fly.steer(steering(0.0, false, true));
+                boolean stuck = helper.getLevel().getBlockState(fly.blockPosition()).is(Blocks.STONE);
+                helper.assertFalse(stuck || fly.getZ() > wall && fly.getY() < helper.absoluteVec(new Vec3(0.0, FLOOR + 8.0, 0.0)).y, "w ścianie");
+            })
+            .thenSucceed();
+    }
+
+    /** Oczy podają kierunek, odległość i szybkość zbliżania, ale nie widzą przez ściany. */
+    @GameTest(template = ROOM, batch = ALONE + "_10")
+    public static void oczy_mierza_otoczenie(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        ServerPlayer player = player(helper, 1.5, 1.0, 5.5);
+        player.setItemInHand(InteractionHand.MAIN_HAND, Items.SUGAR.getDefaultInstance());
+        Senses.vision(fly, 4);
+        Vec3 nearer = at(helper, 2.5, 1.0, 5.5);
+        player.moveTo(nearer.x, nearer.y, nearer.z);
+        JsonObject vision = Senses.vision(fly, 4);
+        JsonObject seen = vision.getAsJsonArray("objects").get(0).getAsJsonObject();
+        helper.assertTrue(Math.abs(seen.get("azimuth").getAsDouble() - 90.0) < 5.0, "gracz ma być po prawej: " + seen);
+        helper.assertTrue(Math.abs(seen.get("closing").getAsDouble() - 5.0) < 0.5, "zła szybkość: " + seen);
+        helper.assertTrue(seen.get("food").getAsBoolean() && !vision.has("hurt"), "zły opis: " + vision);
+        Vec3 behind = at(helper, 5.5, 1.0, 1.5);
+        player.moveTo(behind.x, behind.y, behind.z);
+        fly.hurt(fly.damageSources().playerAttack(player), 1.0F);
+        double from = Senses.vision(fly, 4).get("hurt").getAsDouble();
+        helper.assertTrue(Math.abs(from) > 170.0 && !Senses.vision(fly, 4).has("hurt"), "cios ma być od tyłu i raz");
+        for (int x = 0; x < 11; x++) for (int y = 1; y < 8; y++) helper.setBlock(x, FLOOR + y, 3, Blocks.STONE);
+        helper.assertTrue(Senses.vision(fly, 4).getAsJsonArray("objects").isEmpty(), "widzi przez ścianę");
+        leave(player);
+        helper.succeed();
+    }
+
+    /** Prawdziwy mózg: podlatuje do stojącego gracza, ucieka przed biegnącym i je cukier. */
+    @GameTest(template = ROOM, batch = ALONE + "_11", timeoutTicks = 10_000_000)
+    public static void prawdziwe_neurony(GameTestHelper helper) {
+        if (!NEURONS) {
+            helper.succeed();
+            return;
+        }
+        // Otwarta łąka wysoko nad pokojem: pokój ma ściany, przez które nic nie widać.
+        Vec3 start = at(helper, 5.5, 41.0, 5.5);
+        BlockPos middle = BlockPos.containing(start).below();
+        for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-32, 0, -32), middle.offset(32, 0, 32))) {
+            helper.getLevel().setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+            helper.getLevel().setBlock(pos, Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+        }
+        FlyBody fly = MuchaServer.summon(helper.getLevel(), start.add(0.0, 2.0, 0.0));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(start.x, start.y, start.z);
+        player.getAbilities().instabuild = false;
+        int[] states = new int[4];
+        int[] stage = {0};
+        int[] ticks = {0};
+        double[] closest = {99.0};
+        StringBuilder track = new StringBuilder();
+        helper.startSequence().thenWaitUntil(() -> {
+            LockSupport.parkNanos(48_000_000L); // mózg żyje w prawdziwym czasie, więc gra też musi
+            ticks[0]++;
+            if (ticks[0] % 40 == 0 && stage[0] > 0) {
+                Mucha.LOG.info("NEURONY stan: etap {}, {}, na ziemi {}, kierunek do gracza {}, odległość {}, wysokość {}, widzi {}",
+                    stage[0], fly.order(), fly.onGround(), Math.round(Senses.azimuth(fly, player.position())),
+                    Math.round(fly.distanceTo(player)), Math.round(Senses.altitude(fly)), fly.hasLineOfSight(player));
+            }
+            if (ticks[0] > 900) helper.fail("etap neuronów " + stage[0] + ", najbliżej " + closest[0]);
+            double distance = fly.distanceTo(player);
+            boolean done = switch (stage[0]) {
+                case 0 -> fly.order() == FlyBody.Order.STEER; // połączona i steruje nią sieć
+                case 1 -> { // gracz stoi 9 kratek w lewo od kierunku lotu
+                    if (ticks[0] == 1) {
+                        Vec3 left = fly.position().add(Vec3.directionFromRotation(0.0F, fly.getYRot() - 70.0F).scale(9.0));
+                        player.moveTo(left.x, start.y, left.z);
+                    }
+                    double now = fly.distanceTo(player);
+                    closest[0] = Math.min(closest[0], now);
+                    if (ticks[0] % 20 == 1) track.append(String.format(" %.0f", now));
+                    yield now < 4.0;
+                }
+                case 2 -> { // gracz biegnie prosto na nią
+                    if (ticks[0] == 1 || distance < 0.6) {
+                        Vec3 away = fly.position().add(Vec3.directionFromRotation(0.0F, fly.getYRot() + 40.0F).scale(10.0));
+                        player.moveTo(away.x, start.y, away.z);
+                    }
+                    Vec3 step = fly.position().subtract(player.position()).normalize().scale(0.28);
+                    player.moveTo(player.getX() + step.x, player.getY() + step.y, player.getZ() + step.z);
+                    yield ticks[0] > 10 && fly.isFleeing();
+                }
+                case 3 -> { // cukier pod nosem
+                    if (ticks[0] == 1) player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR, 16));
+                    player.moveTo(fly.getX() + 1.2, fly.getY(), fly.getZ());
+                    fly.interact(player, InteractionHand.MAIN_HAND);
+                    yield player.getMainHandItem().getCount() < 16;
+                }
+                case 4 -> { // pół minuty zwykłego życia obok stojącego gracza
+                    if (ticks[0] == 1) {
+                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        player.moveTo(start.x, start.y, start.z);
+                    }
+                    states[fly.isFleeing() ? 0 : fly.onGround() ? 1 : distance < 5.0 ? 2 : 3]++;
+                    if (ticks[0] == 600) {
+                        Mucha.LOG.info("NEURONY przez 30 s: ucieka {}%, siedzi {}%, leci blisko gracza {}%, leci dalej {}%",
+                            states[0] / 6, states[1] / 6, states[2] / 6, states[3] / 6);
+                    }
+                    yield ticks[0] >= 600;
+                }
+                default -> true;
+            };
+            if (done && stage[0] < 5) {
+                Mucha.LOG.info("NEURONY etap {} po {} s, odległość {}, droga co 1 s:{}", stage[0], ticks[0] / 20.0, fly.distanceTo(player), track);
+                stage[0]++;
+                ticks[0] = 0;
+            }
+            helper.assertTrue(stage[0] == 5, "etap neuronów " + stage[0]);
+        }).thenExecute(() -> {
+            leave(player);
+            forget(helper, fly);
+        }).thenSucceed();
+    }
+
     @GameTest(template = ROOM, batch = ALONE + "_7")
     public static void gracz_raz_dowiaduje_sie_o_nauce(GameTestHelper helper) {
         ServerPlayer player = player(helper, 5.5, 1.0, 5.5);
@@ -425,7 +604,7 @@ public final class FlyTests {
     @GameTest(template = ROOM, batch = ALONE + "_2", timeoutTicks = 10_000_000)
     public static void prawdziwy_most(GameTestHelper helper) {
         String file = System.getenv("MUCHA_TEST_PLIK");
-        if (file == null) {
+        if (file == null || NEURONS) {
             Mucha.LOG.warn("Próba z mostem pominięta, uruchamia ją test_moda.py");
             helper.succeed();
             return;

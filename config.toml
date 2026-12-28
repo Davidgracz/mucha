@@ -249,3 +249,7 @@ service_unit = "mucha.service"
 enabled = false
 port = 8766
 token_env = "MUCHA_MINECRAFT_TOKEN"
+# "options": co 3 s sieć wybiera jedną z możliwości podanych przez kod.
+# "neurons": gra pobudza prawdziwe neurony zmysłów, a ruch wynika z neuronów
+# ruchu, 5 razy na sekundę (mucha/fly_circuits.py). Wymaga moda 0.3.0.
+control = "options"

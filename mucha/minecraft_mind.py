@@ -6,6 +6,10 @@ dla ruchu, "speak" kontra "stay" dla mowy. Ucieczka to dwa głosowania sieci: cz
 uciekać i dokąd. Tak samo wybiera, czy zjeść to, co podaje gracz. Gdy sieć milczy,
 nie ma polecenia.
 
+Tak działa control = "options". Przy control = "neurons" nie ma listy możliwości:
+gra pobudza prawdziwe neurony zmysłów, a ruch i jedzenie odczytuje się z neuronów
+ruchu (fly_circuits.py). Mowa i pamięć osób działają w obu trybach tak samo.
+
 Karmienie, głaskanie i uderzenia uczą tym samym mechanizmem co na Discordzie:
 zmieniają pamięć danej osoby w sieci i jej sympatię. Sympatia wraca potem jako
 siła bodźca: do lubianego gracza ciągnie mocniej, a nielubiany budzi strach.
@@ -17,8 +21,9 @@ Wiadomości od moda (minecraft/README.md opisuje wszystkie pola):
   {"type": "chat", "id": uuid, "name": nick, "text": ...}  publiczny czat
   {"type": "touch", "kind": offer|fed|pet|hit|kill, "id": uuid, "name": nick}
   {"type": "link", "id": uuid, "name": nick}               prośba o kod
+  {"type": "vision", ...}  co 0,2 s, tylko gdy mózg o to prosi poleceniem look
 Polecenia do moda: stay, land, fly_to, approach, say, bubble, eat, emote,
-link_code, linked.
+link_code, linked, look, steer.
 """
 
 from __future__ import annotations
@@ -34,6 +39,9 @@ import uuid
 from collections import OrderedDict, deque
 from types import SimpleNamespace
 from typing import Callable
+
+from .fly_circuits import FlyCircuits, Movement
+from .minecraft_senses import STRONGEST, feel, see
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -79,6 +87,12 @@ PETTED = ("MINECRAFT_PET", "minecraft:petted", 0.02, 0.05)
 HIT = ("MINECRAFT_HIT", "minecraft:beaten", 0.06, 0.12)
 KILLED = ("MINECRAFT_KILL", "minecraft:killed", 0.15, 0.25)
 LEARNING_SECONDS = 60.0  # tak długo nagroda dotyczy ostatniej czynności
+
+# Tryb neuronów
+LOOK_SECONDS = 10       # na tyle jedna prośba włącza wzrok w modzie
+BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
+TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
+PET_SECONDS = 1.0
 
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # bez podobnych do siebie
 CODE_LENGTH = 6
@@ -241,11 +255,25 @@ class MinecraftMind:
         # Ostatnia czynność w grze: tego dotyczy nagroda albo kara.
         self._act: tuple[str | None, tuple, float] | None = None
 
+        self._neurons = client.cfg.minecraft.control == "neurons"
+        self._circuits: FlyCircuits | None = None
+        self._flight: asyncio.Task | None = None
+        self._vision: dict | None = None
+        self._eyes = asyncio.Event()
+        self._seen = -math.inf
+        self._taste: dict | None = None
+        self._petted = -math.inf
+        self._doing = ""
+
     # ---- odbiór: nigdy nie czeka na mózg, bo wstrzymałby most ----------------
 
     async def receive(self, data: dict) -> None:
         if data["type"] == "senses":
             self._senses = data  # liczy się tylko najświeższy odczyt
+        elif data["type"] == "vision":
+            self._vision, self._seen = data, time.monotonic()
+            self._eyes.set()
+            return
         elif data["type"] == "chat":
             self._chat.append(data)
         elif data["type"] in ("touch", "link"):
@@ -257,12 +285,15 @@ class MinecraftMind:
     def start(self) -> None:
         if self._task is None:
             self._task = asyncio.create_task(self._run())
+            if self._neurons:
+                self._flight = asyncio.create_task(self._fly())
 
     async def stop(self) -> None:
-        task, self._task = self._task, None
-        if task is not None:
+        tasks = [t for t in (self._task, self._flight) if t is not None]
+        self._task = self._flight = None
+        for task in tasks:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _run(self) -> None:
         # Liczone z góry w tle, żeby pierwsza decyzja nie zatrzymała Discorda.
@@ -373,11 +404,15 @@ class MinecraftMind:
         async with client._brain_lock:
             self._inject(scene)
             client.brain.step(client.cfg.brain.steps_per_event)
-            winner, _ = client.brain.choose_option(scene.options())
+            winner = None
+            if not self._flying():
+                winner, _ = client.brain.choose_option(scene.options())
             if winner == "minecraft:flee":
                 refuge, _ = client.brain.choose_option(scene.refuges())
             if winner not in (None, "minecraft:keep"):
                 self._remember_act(None)
+        if self._circuits is not None:
+            await client.minecraft.send("look", seconds=LOOK_SECONDS)
         if winner is not None:
             await self._move(winner, refuge, scene)
         await self._maybe_talk(scene)
@@ -403,6 +438,104 @@ class MinecraftMind:
             self._last_choice = "siada" if kind == "land" else "zostaje"
             await send(kind)
 
+    # ---- tryb neuronów: ruch bez listy możliwości ---------------------------------
+
+    def _flying(self) -> bool:
+        """Czy ruchem rządzą teraz neurony. Starszy mod nie przysyła obrazu."""
+        return self._circuits is not None and time.monotonic() - self._seen < BLIND_SECONDS
+
+    async def _fly(self) -> None:
+        def prepare() -> FlyCircuits:
+            circuits = FlyCircuits(self.client.brain)
+            circuits.calibrate()
+            return circuits
+
+        try:
+            self._circuits = await asyncio.to_thread(prepare)
+        except Exception:
+            log.exception("Tryb neuronów nie działa, zostaje wybór z listy")
+            return
+        log.info("Ruchem w Minecrafcie sterują neurony muchy")
+        while True:
+            await self._eyes.wait()
+            self._eyes.clear()
+            vision, self._vision = self._vision, None
+            if vision is None or self.client.paused:
+                continue
+            try:
+                # Osobny wątek i osobna aktywność: Discord na to nie czeka.
+                movement = await asyncio.to_thread(self._circuits.tick, self._stimuli(vision))
+                await self._steer(movement, vision)
+            except Exception:
+                log.exception("Błąd sterowania lotem w Minecrafcie")
+
+    def _stimuli(self, vision: dict) -> dict[str, tuple[float, float]]:
+        """Obraz z gry na pobudzenie neuronów zmysłów. Nic tu nie wybiera ruchu."""
+        now = time.monotonic()
+        hunger = min(1.0, (now - self._last_meal) / HUNGER_SECONDS)
+        objects, smell = [], 0.0
+        for row in vision.get("objects") or []:
+            row = dict(row)
+            if row.get("kind") == "monster":
+                row["pull"], row["fear"] = 0.0, 1.5
+            else:
+                who = self.who_is(row.get("id"))
+                feeling = 0.0 if who is None else self.client._user_affinity(who)
+                # Pamięć osoby zmienia czułość oczu, a zapach jedzenia u głodnej
+                # muchy wzmacnia pociąg do tego, co widzi.
+                row["pull"] = max(0.0, 1.0 + (LIKED if feeling > 0 else 1.0) * feeling)
+                row["fear"] = 1.0 - 0.7 * feeling if feeling > 0 else 1.0 - feeling
+                if row.get("food") is True:
+                    row["pull"] *= 1.0 + 0.5 * hunger
+                    smell = max(smell, STRONGEST * _closeness(row["distance"], 8.0))
+            objects.append(row)
+        inputs = see(objects, max(0.2, min(1.0, float(vision.get("light", 1.0)))))
+        for key, sides in feel(vision).items():
+            old = inputs.get(key, (0.0, 0.0))
+            inputs[key] = tuple(max(a, b) for a, b in zip(old, sides))
+        inputs["smell"] = (smell, smell)
+        if self._taste is not None:
+            strength = 0.2 + 0.3 * hunger if self._taste["kind"] == "sugar" else STRONGEST
+            inputs[self._taste["kind"]] = (strength, strength)
+        if now - self._petted < PET_SECONDS:
+            inputs["touch"] = tuple(max(0.05, x) for x in inputs.get("touch", (0.0, 0.0)))
+        return inputs
+
+    async def _steer(self, movement: Movement, vision: dict) -> None:
+        send = self.client.minecraft.send
+        await send(
+            "steer", turn=round(movement.turn, 3), speed=round(movement.speed, 3),
+            lift=round(movement.lift, 3), escape=round(movement.escape, 3),
+            land=movement.land, takeoff=movement.takeoff,
+        )
+        air = vision.get("air") is True
+        if movement.escape:
+            doing = "ucieka"
+        elif air:
+            doing = "ląduje" if movement.land else "leci"
+        else:
+            doing = "startuje" if movement.takeoff else "siedzi"
+        await self._try_food(movement.feed)
+        if doing != self._doing:
+            self._doing = self._last_choice = doing
+            journal = self.client.decisions
+            if journal is not None:
+                levels = {k: round(v, 2) for k, v in movement.levels.items()}
+                journal.record("fly", doing, stimuli=False, levels=levels)
+
+    async def _try_food(self, feed: bool) -> None:
+        taste = self._taste
+        if taste is None:
+            return
+        if feed:
+            self._taste = None
+            self._last_choice = f"je od: {taste['name']}"
+            await self.client.minecraft.send("eat", player=taste["player"])
+        elif time.monotonic() > taste["until"]:
+            self._taste = None
+            self._last_choice = f"nie chce jeść od: {taste['name']}"
+            await self.client.minecraft.send("emote", mood="refuse")
+
     # ---- dotyk i nauka -----------------------------------------------------------
 
     def _remember_act(self, action: str | None) -> None:
@@ -410,6 +543,8 @@ class MinecraftMind:
         self._act = (action, self.client.brain.capture_learning_trace(), time.monotonic())
 
     def _recent_act(self) -> tuple[str | None, tuple | None]:
+        if self._flying():  # nagroda wzmacnia te neurony, które przed chwilą pracowały
+            return None, self._circuits.trace()
         if self._act is None or time.monotonic() - self._act[2] > LEARNING_SECONDS:
             return None, None
         return self._act[:2]
@@ -426,18 +561,30 @@ class MinecraftMind:
             if kind in ("hit", "kill"):
                 await self._harmed(0.25 if kind == "kill" else 0.05)
         elif kind == "offer":
-            await self._offered(person, str(data["id"]))
+            await self._offered(person, str(data["id"]), data.get("taste") == "bitter")
         elif kind == "fed":
             self._last_meal = time.monotonic()
             await self._please(person, FED, "nakarmił ją")
         elif kind == "pet":
+            self._petted = time.monotonic()
             await self._please(person, PETTED, "pogłaskał ją")
         elif kind in ("hit", "kill"):
             await self._hurt_by(person, KILLED if kind == "kill" else HIT)
 
-    async def _offered(self, person, uuid_text: str) -> None:
+    async def _offered(self, person, uuid_text: str, bitter: bool = False) -> None:
         """Czy zjeść to, co podaje gracz: głód zachęca, niechęć do osoby zniechęca."""
         client = self.client
+        if self._flying():
+            # Sam smak na języku. Zje, jeśli sieć wysunie ssawkę (MN9).
+            if self._taste is None:
+                self._taste = {
+                    "kind": "bitter" if bitter else "sugar", "player": uuid_text,
+                    "name": person.display_name, "until": time.monotonic() + TASTE_SECONDS,
+                }
+            return
+        if bitter:
+            await client.minecraft.send("emote", mood="refuse")
+            return
         hunger = min(1.0, (time.monotonic() - self._last_meal) / HUNGER_SECONDS)
         async with client._brain_lock:
             feeling = client._user_affinity(person.id)

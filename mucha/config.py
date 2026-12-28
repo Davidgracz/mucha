@@ -260,6 +260,8 @@ class MinecraftConfig:
     enabled: bool = False
     port: int = 8766
     token_env: str = "MUCHA_MINECRAFT_TOKEN"
+    # "options": sieć wybiera z listy; "neurons": ruch z prawdziwych neuronów muchy
+    control: str = "options"
 
 
 @dataclass(slots=True)
