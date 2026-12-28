@@ -856,6 +856,7 @@ Mucha działa z `/opt/mucha` jako usługa `mucha` na osobnym koncie bez logowani
 | dziennik | `journalctl -u mucha -f` |
 | zatrzymanie z zapisem mózgu | `sudo systemctl stop mucha` |
 | uruchomienie | `sudo systemctl start mucha` |
+| aktualizacja z GitHuba | `sudo mucha-aktualizuj` |
 
 Panel nie jest wystawiony do internetu. Otwiera się przez tunel, potem w przeglądarce `http://127.0.0.1:8765`:
 
