@@ -6,6 +6,8 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -16,6 +18,8 @@ import net.minecraft.world.entity.ai.control.FlyingMoveControl;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.animal.FlyingAnimal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -50,6 +54,8 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private static final int PERCH_RADIUS = 8;
     private static final int PERCH_DEPTH = 48;
     private static final int PERCH_RETRY_TICKS = 40;
+    /** Przytrzymany przycisk myszy nie zasypie mózgu dotknięciami. */
+    private static final int TOUCH_TICKS = 10;
 
     /** Nowe ciało nie ma jeszcze mózgu, więc najpierw siada. */
     private Order order = Order.LAND;
@@ -63,6 +69,9 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private int nextPathTick;
     private int nextPerchTick;
     private int speechTicks;
+    private int nextTouchTick;
+    /** Gdzie ostatnio bezpiecznie siedziała: tam wraca po śmierci. */
+    @Nullable private Vec3 lastPerch;
     /** Skąd przyszło ostatnie uderzenie, dopóki mózg się o nim nie dowie. */
     @Nullable private Vec3 hurtFrom;
 
@@ -143,9 +152,37 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         if (hurt && !level().isClientSide) {
             Entity attacker = source.getEntity();
             hurtFrom = attacker != null ? attacker.position() : position();
+            if (isAlive()) MuchaServer.onTouch(this, "hit", attacker instanceof Player player ? player : null);
             MuchaServer.onHurt(this);
         }
         return hurt;
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        boolean first = !dead;
+        super.die(source);
+        if (first && dead && !level().isClientSide) {
+            MuchaServer.onTouch(this, "kill", source.getEntity() instanceof Player player ? player : null);
+            MuchaServer.onDeath(this);
+        }
+    }
+
+    @Nullable Vec3 lastPerch() {
+        return lastPerch;
+    }
+
+    /** Podanie czegoś słodkiego albo głaskanie pustą ręką. Czy zje, wybiera mózg. */
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        ItemStack item = player.getItemInHand(hand);
+        boolean offer = Senses.sweet(item);
+        if (!offer && (!item.isEmpty() || hand != InteractionHand.MAIN_HAND)) return super.mobInteract(player, hand);
+        if (level().isClientSide) return InteractionResult.SUCCESS;
+        if (!awake || tickCount < nextTouchTick) return InteractionResult.CONSUME;
+        nextTouchTick = tickCount + TOUCH_TICKS;
+        MuchaServer.onTouch(this, offer ? "offer" : "pet", player);
+        return InteractionResult.CONSUME;
     }
 
     /** Miejsce napastnika (albo własne, np. przy ogniu). Każde uderzenie zgłaszane jest raz. */
@@ -192,6 +229,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (onGround() && !isInLava() && !isInWater() && !isOnFire()) lastPerch = position();
         if (speechTicks > 0 && --speechTicks == 0) entityData.set(SPEECH, "");
         if (isInWater() || isInLava()) {
             Vec3 motion = getDeltaMovement();

@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -20,6 +21,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -207,6 +209,11 @@ public final class FlyTests {
         helper.assertTrue(fly.order() != FlyBody.Order.FLY, "komenda ominęła mózg bez trybu ręcznego");
         command(admin.withPermission(0), "recznie tak");
         helper.assertFalse(MuchaServer.manual(), "zwykły gracz przejął Muchę");
+        var commands = server.getCommands().getDispatcher().getRoot().getChild("mucha");
+        for (var child : commands.getChildren()) {
+            boolean open = commands.canUse(admin.withPermission(0)) && child.canUse(admin.withPermission(0));
+            helper.assertTrue(open == child.getName().equals("polacz"), "złe uprawnienia: " + child.getName());
+        }
         command(admin, "recznie tak");
         command(admin, "lec ~2 ~2 ~2");
         helper.assertTrue(fly.order() == FlyBody.Order.FLY, "nie leci");
@@ -339,6 +346,67 @@ public final class FlyTests {
             .thenSucceed();
     }
 
+    /** Je tylko z polecenia mózgu i tylko z ręki gracza obok; po jednej sztuce. */
+    @GameTest(template = ROOM, batch = ALONE + "_8", timeoutTicks = 200)
+    public static void je_z_reki_na_polecenie(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 2.5, 5.5, true);
+        ServerPlayer player = player(helper, 5.5, 1.0, 7.0);
+        player.getAbilities().instabuild = false;
+        JsonObject eat = order("eat", "player", player.getUUID().toString());
+        helper.assertFalse(MuchaServer.obey(fly, eat), "je z pustej ręki");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR, 5));
+        fly.interact(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.getMainHandItem().getCount() == 5, "zjadła bez decyzji mózgu");
+        fly.hurt(fly.damageSources().generic(), 2.0F);
+        float weak = fly.getHealth();
+        helper.assertTrue(MuchaServer.obey(fly, eat) && player.getMainHandItem().getCount() == 4, "nie zjadła");
+        helper.assertTrue(fly.getHealth() > weak, "jedzenie nie leczy");
+        player.setItemInHand(InteractionHand.MAIN_HAND, Items.HONEY_BOTTLE.getDefaultInstance());
+        helper.assertTrue(MuchaServer.obey(fly, eat) && player.getMainHandItem().is(Items.GLASS_BOTTLE), "nie oddała butelki");
+        player.setItemInHand(InteractionHand.MAIN_HAND, Items.STICK.getDefaultInstance());
+        helper.assertFalse(MuchaServer.obey(fly, eat), "zjadła patyk");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR, 5));
+        Vec3 far = at(helper, 5.5, 1.0, 5.5).add(0.0, 0.0, 9.0);
+        player.moveTo(far.x, far.y, far.z);
+        helper.assertFalse(MuchaServer.obey(fly, eat), "zjadła z daleka");
+        for (String kind : new String[] {"happy", "angry", "refuse"}) helper.assertTrue(MuchaServer.obey(fly, order("emote", "mood", kind)), kind);
+        helper.assertFalse(MuchaServer.obey(fly, order("emote", "mood", "inne")), "nieznany gest");
+        leave(player);
+        helper.succeed();
+    }
+
+    /** Zabita wraca po chwili tam, gdzie ostatnio siedziała, i pamięta to zapis świata. */
+    @GameTest(template = ROOM, batch = ALONE + "_9", timeoutTicks = 900)
+    public static void odradza_sie_po_smierci(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        FlyBody fly = MuchaServer.summon(helper.getLevel(), at(helper, 5.5, 3.0, 5.5));
+        MuchaServer.setManual(true);
+        Vec3[] perch = new Vec3[1];
+        helper.startSequence()
+            .thenIdle(5)
+            .thenExecute(fly::land)
+            .thenWaitUntil(() -> helper.assertTrue(fly.onGround() && fly.lastPerch() != null, "nie usiadła"))
+            .thenExecute(() -> {
+                perch[0] = fly.position();
+                fly.hurt(fly.damageSources().generic(), 100.0F);
+                helper.assertTrue(MuchaServer.data(server).waiting(), "nie czeka na odrodzenie");
+                var registries = helper.getLevel().registryAccess();
+                CompoundTag saved = MuchaServer.data(server).save(new CompoundTag(), registries);
+                helper.assertTrue(MuchaServer.Registered.load(saved, registries).waiting(), "restart zgubiłby Muchę");
+            })
+            .thenExecuteFor(100, () -> helper.assertTrue(MuchaServer.body(server) == null, "za szybko"))
+            .thenWaitUntil(() -> helper.assertTrue(MuchaServer.body(server) != null, "nie odrodziła się"))
+            .thenExecute(() -> {
+                FlyBody back = MuchaServer.body(server);
+                MuchaServer.setManual(false);
+                boolean near = back.position().distanceTo(perch[0]) < 2.0;
+                boolean one = !MuchaServer.data(server).waiting() && fly.isRemoved();
+                forget(helper, back);
+                helper.assertTrue(near && one && back != fly, "odrodziła się nie tak");
+            })
+            .thenSucceed();
+    }
+
     @GameTest(template = ROOM, batch = ALONE + "_7")
     public static void gracz_raz_dowiaduje_sie_o_nauce(GameTestHelper helper) {
         ServerPlayer player = player(helper, 5.5, 1.0, 5.5);
@@ -385,14 +453,36 @@ public final class FlyTests {
                     yield true;
                 }
                 case 7 -> !fly.speech().isEmpty();
+                // Gracz podaje cukier, aż sieć zdecyduje się zjeść.
+                case 8 -> {
+                    if (player[0].getMainHandItem().isEmpty()) {
+                        player[0].getAbilities().instabuild = false;
+                        player[0].setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR, 16));
+                    }
+                    Vec3 beside = fly.position();
+                    player[0].moveTo(beside.x + 1.0, beside.y, beside.z);
+                    fly.interact(player[0], InteractionHand.MAIN_HAND);
+                    yield player[0].getMainHandItem().getCount() < 16;
+                }
+                case 9 -> {
+                    if (!fly.speech().equals("nakarmiona")) yield false;
+                    command(player[0].createCommandSourceStack().withPermission(0), "polacz");
+                    yield true;
+                }
+                case 10 -> {
+                    if (!fly.speech().equals("polaczone")) yield false;
+                    fly.setHealth(fly.getMaxHealth());
+                    yield fly.hurt(fly.damageSources().playerAttack(player[0]), 1.0F);
+                }
+                case 11 -> fly.speech().equals("koniec");
                 default -> false;
             };
             if (done) write(Path.of(file), ++stage[0], target);
-            helper.assertTrue(stage[0] == 8, "etap " + stage[0]);
+            helper.assertTrue(stage[0] == 12, "etap " + stage[0]);
         }).thenExecute(() -> {
             forget(helper, fly);
             if (player[0] != null) leave(player[0]);
-            helper.assertTrue(stage[0] == 8, "90 s bez końca, etap " + stage[0]);
+            helper.assertTrue(stage[0] == 12, "90 s bez końca, etap " + stage[0]);
         }).thenSucceed();
     }
 
@@ -405,12 +495,18 @@ public final class FlyTests {
     private static void write(Path file, int stage, Vec3 target) {
         String text = String.format(java.util.Locale.ROOT,
             "{\"etap\":%d,\"x\":%f,\"y\":%f,\"z\":%f}", stage, target.x, target.y, target.z);
-        try {
-            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temporary, text);
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException error) {
-            throw new GameTestAssertException("nie zapisano etapu: " + error);
+        IOException problem = null;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            try {
+                Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+                Files.writeString(temporary, text);
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (IOException error) { // Windows: Python właśnie czyta ten plik
+                problem = error;
+                LockSupport.parkNanos(5_000_000L);
+            }
         }
+        throw new IllegalStateException("nie zapisano etapu " + stage, problem);
     }
 }

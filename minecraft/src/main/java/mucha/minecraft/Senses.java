@@ -92,7 +92,7 @@ final class Senses {
         return player.isAlive() && !player.isSpectator() && !player.isInvisible();
     }
 
-    private static boolean sweet(ItemStack item) {
+    static boolean sweet(ItemStack item) {
         return item.is(Items.SUGAR) || item.is(Items.HONEY_BOTTLE) || item.is(Tags.Items.FOODS_FRUIT);
     }
 

@@ -1,4 +1,7 @@
 {
   "entity.mucha.mucha": "Mucha",
-  "mucha.uczy_sie": "Na tym serwerze jest Mucha. Czyta publiczny czat w grze i uczy się z niego słów, których używa też na Discordzie. Nie pisz na nim nic prywatnego. Szeptów (/msg) nie widzi."
+  "mucha.uczy_sie": "Na tym serwerze jest Mucha. Czyta publiczny czat w grze i uczy się z niego słów, których używa też na Discordzie. Pamięta też, kto ją karmi, głaszcze i bije. Nie pisz na czacie nic prywatnego. Szeptów (/msg) nie widzi.",
+  "mucha.kod": "Na Discordzie, tam gdzie jest Mucha, wpisz: !mucha mc %s (kod działa 10 minut, nie podawaj go nikomu)",
+  "mucha.polaczono": "Połączono. Mucha wie teraz, że na Discordzie to Ty jako %s.",
+  "mucha.spi": "Mucha śpi, spróbuj później"
 }

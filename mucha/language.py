@@ -218,6 +218,11 @@ class OnlineLanguage:
                 user_id INTEGER NOT NULL,
                 PRIMARY KEY(word,user_id)
             );
+
+            CREATE TABLE IF NOT EXISTS minecraft_links(
+                player INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL
+            );
             """
         )
         self.db.commit()
@@ -1581,6 +1586,27 @@ class OnlineLanguage:
         )
         self.db.commit()
         return self.get_user_affinity(user_id)
+
+    def minecraft_links(self) -> dict[int, int]:
+        """Numer gracza z Minecrafta -> ID tej samej osoby na Discordzie."""
+        return {
+            int(player): int(user_id)
+            for player, user_id in self.db.execute(
+                "SELECT player,user_id FROM minecraft_links"
+            )
+        }
+
+    def link_minecraft(self, player: int, user_id: int | None) -> None:
+        """Łączy gracza z kontem Discord; None usuwa połączenie."""
+        if user_id is None:
+            self.db.execute("DELETE FROM minecraft_links WHERE player=?", (int(player),))
+        else:
+            self.db.execute(
+                "INSERT INTO minecraft_links(player,user_id) VALUES(?,?) "
+                "ON CONFLICT(player) DO UPDATE SET user_id=excluded.user_id",
+                (int(player), int(user_id)),
+            )
+        self.db.commit()
 
     def user_affinities(self, limit: int = 50) -> list[dict]:
         rows = self.db.execute(

@@ -1,4 +1,7 @@
 {
   "entity.mucha.mucha": "Mucha",
-  "mucha.uczy_sie": "Mucha the fly lives on this server. It reads public game chat and learns words from it, which it also uses on Discord. Do not post anything private there. It cannot see whispers (/msg)."
+  "mucha.uczy_sie": "Mucha the fly lives on this server. It reads public game chat and learns words from it, which it also uses on Discord. It also remembers who feeds, pets and hits it. Do not post anything private in chat. It cannot see whispers (/msg).",
+  "mucha.kod": "On Discord, where Mucha is, type: !mucha mc %s (valid for 10 minutes, do not share it)",
+  "mucha.polaczono": "Linked. Mucha now knows that you are %s on Discord.",
+  "mucha.spi": "Mucha is asleep, try again later"
 }

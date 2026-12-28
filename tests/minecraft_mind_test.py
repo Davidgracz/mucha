@@ -4,8 +4,10 @@ import json
 import logging
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -73,6 +75,7 @@ class Bridge:
         self.sent = []
 
     async def send(self, kind, **data):
+        json.dumps(data)
         self.sent.append((kind, data))
         return True
 
@@ -81,8 +84,8 @@ class Bridge:
 
 
 async def with_network(client, folder):
-    mind, bridge, brain = client.minecraft_mind, Bridge(), client.brain
-    client.minecraft = bridge
+    mind, bridge, brain = client.minecraft_mind, client.minecraft, client.brain
+    bridge.sent.clear()
     for _ in range(80):
         client.language.learn("no siema co tam u was gramy dzisiaj w cos czy nie bo mam czas")
     assert client.language.ready()
@@ -185,13 +188,142 @@ async def with_network(client, folder):
     options = [r for r in rows if r["kind"] == "option" and "minecraft:stay" in r["options"]]
     assert len(options) > 100 and any(r["chosen"] is None for r in options)
     assert any(r["kind"] == "speech" and r.get("source") == "minecraft-chat" for r in rows)
-    for secret in ("Ala_Tajna", ALA, str(MM.player_id(ALA)), "zyrafka"):
+    for secret in ("Ala_Tajna", "Ala z Discorda", "333333333333333333", ALA, str(MM.player_id(ALA)), "zyrafka"):
         assert secret not in raw, secret
+
+
+def member(number, name):
+    return SimpleNamespace(id=number, display_name=name, bot=False)
+
+
+def feeling_rules():
+    """Sympatia zmienia tylko siłę bodźca, a wróg budzi strach."""
+    a = MM.player_id(ALA)
+
+    def scene(value, distance=6.0):
+        return MM.Scene(senses(players=[{**NEAR[0], "distance": distance}]), affinity=lambda who: value)
+
+    cues = [scene(x).options()[f"minecraft:player:{a}"] for x in (-1.0, -0.3, 0.0, 0.5, 1.0)]
+    assert cues == sorted(cues) and len(set(cues)) == 5, cues
+    assert scene(0.9).danger == scene(-0.2).danger == 0.0
+    assert scene(-0.8, 2.0).danger > scene(-0.8, 20.0).danger > 0.0
+    assert "minecraft:flee" in scene(-0.8).options()
+
+
+async def learning(client):
+    """Karmienie, głaskanie, uderzenia i łączenie kont."""
+    mind, bridge = client.minecraft_mind, client.minecraft
+    a, discord_id = MM.player_id(ALA), 333333333333333333
+    affinity = client._user_affinity
+
+    async def touch(kind, who=ALA):
+        bridge.sent.clear()
+        data = {"type": "touch", "kind": kind}
+        await mind._touched({**data, "id": who, "name": "Ala_Tajna"} if who else data)
+        return list(bridge.sent)
+
+    # martwa sieć nie decyduje też o jedzeniu
+    step, client.brain.step = client.brain.step, lambda ticks=1: None
+    client.brain.state[:] = 0
+    client.brain.plastic_bias[:] = 0
+    assert await touch("offer") == []
+    client.brain.step = step
+
+    # głodna je chętniej niż najedzona, ale w obu razach wybiera sieć
+    async def eats(hungry, n=80):
+        count = 0
+        for _ in range(n):
+            mind._last_meal = -1e9 if hungry else time.monotonic()
+            (kind, data), = await touch("offer")
+            assert (kind, data) in (("eat", {"player": ALA}), ("emote", {"mood": "refuse"}))
+            count += kind == "eat"
+        return count
+    hungry, full = await eats(True), await eats(False)
+    print("je, gdy głodna:", hungry, "z 80; gdy najedzona:", full, "z 80")
+    assert hungry >= full + 10 and hungry >= 40
+
+    # nagroda: sympatia rośnie, a zbyt częste głaskanie niczego nie uczy
+    learned = client.brain._session_positive_reward_events
+    assert await touch("fed") == [("emote", {"mood": "happy"})]
+    assert affinity(a) > 0 and client.brain._session_positive_reward_events == learned + 1
+    first = affinity(a)
+    assert await touch("pet") == [("emote", {"mood": "happy"})] and affinity(a) > first
+    second = affinity(a)
+    assert await touch("pet") == [] and affinity(a) == second
+
+    # łączenie: zły kod nic nie robi, dobry działa raz i przenosi sympatię
+    ola = member(discord_id, "Ala z Discorda")
+    print("obcy przed połączeniem: %.2f, karmiący: %.2f" % (affinity(discord_id), affinity(a)))
+    assert client.language.get_user_affinity(discord_id) == 0.0 and affinity(discord_id) < affinity(a)
+    assert await mind.link(ola, "ZLYKOD") is None
+    bridge.sent.clear()
+    await mind._touched({"type": "link", "id": ALA, "name": "Ala_Tajna"})
+    (kind, data), = bridge.sent
+    code = data["code"]
+    assert kind == "link_code" and data["player"] == ALA and len(code) == MM.CODE_LENGTH
+    await mind._touched({"type": "link", "id": ALA, "name": "Ala_Tajna"})
+    assert await mind.link(ola, code) is None, "stary kod gracza ma przestać działać"
+    code = bridge.sent[-1][1]["code"]
+    before = client.language.get_user_affinity(a)
+    assert await mind.link(ola, code.lower()) == "Ala_Tajna"
+    assert await mind.link(ola, code) is None, "kod zadziałał dwa razy"
+    assert bridge.sent[-1] == ("linked", {"player": ALA, "name": "Ala z Discorda"})
+    assert abs(client.language.get_user_affinity(discord_id) - before) < 1e-9
+    assert client.language.get_user_affinity(a) == 0.0 and affinity(discord_id) > 0.1
+    assert mind.who_is(ALA) == discord_id and mind.who_is(OLA) == MM.player_id(OLA)
+    assert MM.MinecraftMind(client).who_is(ALA) == discord_id, "zapomniała po restarcie"
+    assert discord_id in mind._scene(senses(players=NEAR)).players
+
+    # uderzenie w grze psuje sympatię tej samej osoby na Discordzie
+    liked, punished = affinity(discord_id), client.brain._session_negative_reward_events
+    mind._remember_act("speak")
+    assert await touch("hit") == [("emote", {"mood": "angry"})]
+    assert affinity(discord_id) < liked
+    assert client.brain._session_negative_reward_events == punished + 1
+    assert await touch("hit") == [], "seria uderzeń w tej samej chwili to jedno zdarzenie"
+    assert await touch("kill") == [("emote", {"mood": "angry"})]
+    print("sympatia na Discordzie: po karmieniu %.2f, po biciu i zabiciu %.2f" % (liked, affinity(discord_id)))
+    assert client._is_disliked_user(discord_id)
+    assert mind._scene(senses(players=NEAR)).danger > 0
+
+    # krzywda bez winnego karze sieć, ale nikomu nie psuje opinii
+    people = client.language.user_affinities()
+    assert await touch("hit", None) == [] and client.language.user_affinities() == people
+    assert client.brain._session_negative_reward_events == punished + 3
+
+    # komenda na Discordzie: dla każdego, bez uprawnień administratora
+    async def command(text, author=ola):
+        marks, answers = [], []
+
+        async def react(mark):
+            marks.append(mark)
+
+        async def send(text, **_):
+            answers.append(text)
+        channel = SimpleNamespace(id=1, send=send)
+        message = SimpleNamespace(content=text, author=author, channel=channel, add_reaction=react)
+        return await client._minecraft_command(message), marks, answers
+    assert (await command("!mucha status"))[0] is False
+    assert (await command("!mucha mc ABCDEF"))[1] == ["❌"]
+    assert (await command("!mucha mc"))[1] == ["ℹ️"]
+    assert (await command("!mucha mc rozlacz"))[1] == ["✅"] and mind.who_is(ALA) == a
+    assert (await command("!mucha mc rozlacz"))[1] == ["⚠️"]
+
+    # zgadywanie kodów szybko się kończy, nawet gdy w końcu ktoś trafi
+    await mind._touched({"type": "link", "id": OLA, "name": "Ola"})
+    good, thief = bridge.sent[-1][1]["code"], member(444444444444444444, "Złodziej")
+    for _ in range(MM.CODE_TRIES):
+        assert await mind.link(thief, "AAAAAA") is None
+    assert await mind.link(thief, good) is None and mind.who_is(OLA) == MM.player_id(OLA)
+    # przeterminowany kod
+    mind._codes = {k: (*v[:3], 0.0) for k, v in mind._codes.items()}
+    assert await mind.link(member(555555555555555555, "Ola"), good) is None
 
 
 async def main():
     logging.disable(logging.CRITICAL)
     scene_rules()
+    feeling_rules()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
         cfg = load_config(ROOT / "config.toml")
@@ -203,7 +335,10 @@ async def main():
         cfg.voice.enabled = cfg.voice.stt_enabled = cfg.web_ui.enabled = False
         cfg.behavior.decision_log_enabled = cfg.minecraft.enabled = True
         client = MuchaClient(cfg)
+        client.minecraft = Bridge()
         try:
+            await learning(client)
+            client._user_affinity = lambda who: 0.0  # dalej liczy się tylko otoczenie
             await with_network(client, folder)
         finally:
             await client.close()

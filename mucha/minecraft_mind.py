@@ -3,14 +3,22 @@
 Ten plik niczego nie wybiera sam. Ustala tylko, jak silny jest bodziec (gracz
 bliżej = silniejszy), a co z nim zrobić, rozstrzyga connectome: choose_option
 dla ruchu, "speak" kontra "stay" dla mowy. Ucieczka to dwa głosowania sieci: czy
-uciekać i dokąd. Gdy sieć milczy, nie ma polecenia.
+uciekać i dokąd. Tak samo wybiera, czy zjeść to, co podaje gracz. Gdy sieć milczy,
+nie ma polecenia.
+
+Karmienie, głaskanie i uderzenia uczą tym samym mechanizmem co na Discordzie:
+zmieniają pamięć danej osoby w sieci i jej sympatię. Sympatia wraca potem jako
+siła bodźca: do lubianego gracza ciągnie mocniej, a nielubiany budzi strach.
 
 Poza siecią zostają tylko przerwy między decyzjami i zasięg zmysłów.
 
 Wiadomości od moda (minecraft/README.md opisuje wszystkie pola):
   {"type": "senses", ...}                                 co kilka sekund i po uderzeniu
   {"type": "chat", "id": uuid, "name": nick, "text": ...}  publiczny czat
-Polecenia do moda: stay, land, fly_to, approach, say, bubble.
+  {"type": "touch", "kind": offer|fed|pet|hit|kill, "id": uuid, "name": nick}
+  {"type": "link", "id": uuid, "name": nick}               prośba o kod
+Polecenia do moda: stay, land, fly_to, approach, say, bubble, eat, emote,
+link_code, linked.
 """
 
 from __future__ import annotations
@@ -20,10 +28,12 @@ import hashlib
 import logging
 import math
 import re
+import secrets
 import time
 import uuid
 from collections import OrderedDict, deque
 from types import SimpleNamespace
+from typing import Callable
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -54,7 +64,26 @@ PLAYER_FAR = 0.2
 PLAYER_NEAR = 0.4
 FOOD = 0.4
 FLEE = 1.5
+LIKED = 0.5             # dodatek przy pełnej sympatii
+EAT_FULL = 0.2
+EAT_HUNGRY = 0.8        # tyle więcej, gdy dawno nie jadła
+REFUSE = 0.4
+HUNGER_SECONDS = 180.0
 REFUGE = 1.0            # miejsce najdalej od zagrożenia, reszta słabiej
+
+
+# Nauka: (nazwa zdarzenia, bodziec, sympatia, nagroda albo kara dla sieci).
+# Skala jak na Discordzie: reakcja to 0.08, a wzmianka 0.01.
+FED = ("MINECRAFT_FEED", "minecraft:fed", 0.05, 0.12)
+PETTED = ("MINECRAFT_PET", "minecraft:petted", 0.02, 0.05)
+HIT = ("MINECRAFT_HIT", "minecraft:beaten", 0.06, 0.12)
+KILLED = ("MINECRAFT_KILL", "minecraft:killed", 0.15, 0.25)
+LEARNING_SECONDS = 60.0  # tak długo nagroda dotyczy ostatniej czynności
+
+CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # bez podobnych do siebie
+CODE_LENGTH = 6
+CODE_SECONDS = 600.0
+CODE_TRIES = 5
 
 
 def player_id(value) -> int | None:
@@ -99,14 +128,20 @@ def _closeness(distance: float, limit: float) -> float:
 class Scene:
     """Jeden odczyt zmysłów, sprawdzony i przeliczony na siły od 0 do 1."""
 
-    def __init__(self, data: dict):
+    def __init__(
+        self,
+        data: dict,
+        who_is: Callable[[object], int | None] = player_id,
+        affinity: Callable[[int], float] = lambda who: 0.0,
+        avoid: float = -0.35,
+    ):
         self.busy = data.get("busy") is True
         self.hurt = data.get("hurt") is True
         self.night = data.get("night") is True
         self.rain = data.get("rain") is True
         self.players: dict[int, dict] = {}
         for row in _rows(data.get("players"))[:MAX_PLAYERS]:
-            who, distance = player_id(row.get("id")), _number(row.get("distance"))
+            who, distance = who_is(row.get("id")), _number(row.get("distance"))
             if who is None or distance is None:
                 continue
             self.players[who] = {
@@ -114,6 +149,7 @@ class Scene:
                 "name": str(row.get("name") or "gracz")[:40],
                 "near": _closeness(distance, RANGE),
                 "food": row.get("food") is True,
+                "affinity": max(-1.0, min(1.0, float(affinity(who)))),
             }
         self.places = {
             row["key"]: point
@@ -131,10 +167,16 @@ class Scene:
                 self.fire = max(self.fire, _closeness(distance, FIRE_RANGE))
             elif row.get("kind") == "monster":
                 self.monster = max(self.monster, _closeness(distance, MONSTER_RANGE))
+        # Kogoś, kto ją krzywdził, boi się tym mocniej, im bliżej podejdzie.
+        self.enemy = max(
+            (-p["affinity"] * p["near"] for p in self.players.values()
+             if p["affinity"] <= avoid),
+            default=0.0,
+        )
 
     @property
     def danger(self) -> float:
-        return 1.0 if self.hurt else max(self.monster, self.fire)
+        return 1.0 if self.hurt else max(self.monster, self.fire, self.enemy)
 
     def refuges(self) -> dict[str, float]:
         """Dokąd uciekać: im dalej od zagrożenia, tym silniejszy bodziec."""
@@ -159,10 +201,14 @@ class Scene:
         if self.busy:
             cues["minecraft:keep"] = KEEP
         for who, player in self.players.items():
-            cues[f"minecraft:player:{who}"] = (
+            feeling = player["affinity"]
+            cue = (
                 PLAYER_FAR
                 + (PLAYER_NEAR - PLAYER_FAR) * player["near"]
                 + FOOD * player["food"]
+            )
+            cues[f"minecraft:player:{who}"] = (
+                cue + LIKED * feeling if feeling >= 0.0 else cue * (1.0 + feeling)
             )
         for key in self.places:
             cues[f"minecraft:place:{key}"] = PLACE
@@ -186,6 +232,14 @@ class MinecraftMind:
         self._last_speech_try = -math.inf
         self._players = 0
         self._last_choice = ""
+        self._links = client.language.minecraft_links()
+        self._codes: dict[str, tuple[int, str, str, float]] = {}
+        self._tries: dict[int, deque] = {}
+        self._touches: deque = deque(maxlen=MAX_WAITING_CHAT)
+        self._last_meal = -math.inf
+        self._last_harm = -math.inf
+        # Ostatnia czynność w grze: tego dotyczy nagroda albo kara.
+        self._act: tuple[str | None, tuple, float] | None = None
 
     # ---- odbiór: nigdy nie czeka na mózg, bo wstrzymałby most ----------------
 
@@ -194,6 +248,8 @@ class MinecraftMind:
             self._senses = data  # liczy się tylko najświeższy odczyt
         elif data["type"] == "chat":
             self._chat.append(data)
+        elif data["type"] in ("touch", "link"):
+            self._touches.append(data)
         else:
             return
         self._wake.set()
@@ -212,22 +268,50 @@ class MinecraftMind:
         # Liczone z góry w tle, żeby pierwsza decyzja nie zatrzymała Discorda.
         await asyncio.to_thread(
             self.client.brain.prepare_options,
-            ["minecraft:" + x for x in ("stay", "keep", "land", "flee")]
+            ["minecraft:" + x
+             for x in ("stay", "keep", "land", "flee", "eat", "refuse")]
             + [f"minecraft:place:{key}" for key in DIRECTIONS],
         )
         while True:
             await self._wake.wait()
             self._wake.clear()
-            while self._chat or self._senses is not None:
+            while self._touches or self._chat or self._senses is not None:
                 try:
-                    if self._chat:
+                    if self._touches:
+                        await self._touched(self._touches.popleft())
+                    elif self._chat:
                         await self._hear(self._chat.popleft())
                     else:
                         senses, self._senses = self._senses, None
-                        await self._feel(Scene(senses))
+                        await self._feel(self._scene(senses))
                 except Exception:
                     log.exception("Błąd obsługi bodźca z Minecrafta")
                 await asyncio.sleep(0)
+
+    # ---- kto to jest -----------------------------------------------------------
+
+    def who_is(self, value) -> int | None:
+        """Połączony gracz to dla Muchy ta sama osoba co na Discordzie."""
+        player = player_id(value)
+        return self._links.get(player, player)
+
+    def _person(self, data: dict) -> SimpleNamespace | None:
+        who = self.who_is(data.get("id"))
+        if who is None:
+            return None
+        name = str(data.get("name") or "gracz")[:40]
+        self._meet(who, name)
+        # Discordowa nazwa połączonej osoby ma pierwszeństwo przed nickiem.
+        return SimpleNamespace(
+            id=who, display_name=self.client._discord_name(who) or name, bot=False
+        )
+
+    def _scene(self, data: dict) -> Scene:
+        client = self.client
+        return Scene(
+            data, self.who_is, client._user_affinity,
+            float(client.cfg.behavior.user_avoid_threshold),
+        )
 
     # ---- podgląd -------------------------------------------------------------
 
@@ -274,6 +358,7 @@ class MinecraftMind:
         self._sense("minecraft:rain", 0.4 * scene.rain)
         self._sense("minecraft:fire", scene.fire)
         self._sense("minecraft:monster", scene.monster)
+        self._sense("minecraft:enemy", scene.enemy)
         if scene.hurt:  # każde uderzenie boli od nowa
             self.client.brain.inject("minecraft:hurt", 1.2, 128)
 
@@ -291,6 +376,8 @@ class MinecraftMind:
             winner, _ = client.brain.choose_option(scene.options())
             if winner == "minecraft:flee":
                 refuge, _ = client.brain.choose_option(scene.refuges())
+            if winner not in (None, "minecraft:keep"):
+                self._remember_act(None)
         if winner is not None:
             await self._move(winner, refuge, scene)
         await self._maybe_talk(scene)
@@ -316,16 +403,160 @@ class MinecraftMind:
             self._last_choice = "siada" if kind == "land" else "zostaje"
             await send(kind)
 
+    # ---- dotyk i nauka -----------------------------------------------------------
+
+    def _remember_act(self, action: str | None) -> None:
+        """Ślad w sieci po czynności, żeby późniejsza nagroda trafiła w nią."""
+        self._act = (action, self.client.brain.capture_learning_trace(), time.monotonic())
+
+    def _recent_act(self) -> tuple[str | None, tuple | None]:
+        if self._act is None or time.monotonic() - self._act[2] > LEARNING_SECONDS:
+            return None, None
+        return self._act[:2]
+
+    async def _touched(self, data: dict) -> None:
+        if data["type"] == "link":
+            await self._offer_code(data)
+            return
+        kind = data.get("kind")
+        if self.client.paused:
+            return
+        person = self._person(data)
+        if person is None:
+            if kind in ("hit", "kill"):
+                await self._harmed(0.25 if kind == "kill" else 0.05)
+        elif kind == "offer":
+            await self._offered(person, str(data["id"]))
+        elif kind == "fed":
+            self._last_meal = time.monotonic()
+            await self._please(person, FED, "nakarmił ją")
+        elif kind == "pet":
+            await self._please(person, PETTED, "pogłaskał ją")
+        elif kind in ("hit", "kill"):
+            await self._hurt_by(person, KILLED if kind == "kill" else HIT)
+
+    async def _offered(self, person, uuid_text: str) -> None:
+        """Czy zjeść to, co podaje gracz: głód zachęca, niechęć do osoby zniechęca."""
+        client = self.client
+        hunger = min(1.0, (time.monotonic() - self._last_meal) / HUNGER_SECONDS)
+        async with client._brain_lock:
+            feeling = client._user_affinity(person.id)
+            client.brain.inject("minecraft:food", 0.6)
+            client.brain.activate_user_memory(person.id, 0.3)
+            client.brain.step(client.cfg.brain.steps_per_event)
+            winner, _ = client.brain.choose_option({
+                "minecraft:eat": EAT_FULL + EAT_HUNGRY * hunger + LIKED * max(0.0, feeling),
+                "minecraft:refuse": REFUSE + max(0.0, -feeling),
+            })
+            if winner is not None:
+                self._remember_act(None)
+        if winner == "minecraft:eat":
+            self._last_choice = f"je od: {person.display_name}"
+            await client.minecraft.send("eat", player=uuid_text)
+        elif winner is not None:
+            self._last_choice = f"nie chce jeść od: {person.display_name}"
+            await client.minecraft.send("emote", mood="refuse")
+
+    async def _please(self, person, event: tuple, detail: str) -> None:
+        name, stimulus, step, reward = event
+        action, trace = self._recent_act()
+        felt = await self.client._grant_positive_social(
+            person, name, stimulus, step, None, detail=detail,
+            source_trace=(
+                SimpleNamespace(action=action, learning_trace=trace)
+                if trace is not None else None
+            ),
+            brain_reward=reward,
+        )
+        if felt is not None:  # za częste głaskanie niczego nie uczy
+            await self.client.minecraft.send("emote", mood="happy")
+
+    async def _hurt_by(self, person, event: tuple) -> None:
+        name, stimulus, step, penalty = event
+        action, trace = self._recent_act()
+        felt = await self.client._grant_negative_social(
+            person, name, stimulus, step, None, detail="uderzył ją",
+            source_action=action, source_learning_trace=trace, brain_penalty=penalty,
+        )
+        if felt is not None:
+            await self.client.minecraft.send("emote", mood="angry")
+
+    async def _harmed(self, penalty: float) -> None:
+        """Krzywda bez winnego, np. ogień albo zombie: kara za to, co właśnie robiła."""
+        now = time.monotonic()
+        if now - self._last_harm < 5.0:
+            return
+        self._last_harm = now
+        client = self.client
+        action, trace = self._recent_act()
+        async with client._brain_lock:
+            client.brain.reward(-penalty, action=action, trace=trace)
+            client.brain.step(1)
+        client._record_reward(-penalty, action, "minecraft_harm")
+
+    # ---- łączenie kont ---------------------------------------------------------
+
+    async def _offer_code(self, data: dict) -> None:
+        player = player_id(data.get("id"))
+        if player is None:
+            return
+        now = time.monotonic()
+        self._codes = {
+            code: row for code, row in self._codes.items()
+            if row[0] != player and row[3] > now
+        }
+        code = "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+        name = str(data.get("name") or "gracz")[:40]
+        self._codes[code] = (player, str(data["id"]), name, now + CODE_SECONDS)
+        await self.client.minecraft.send("link_code", player=str(data["id"]), code=code)
+
+    async def link(self, member, code: str) -> str | None:
+        """Komenda !mucha mc KOD. Zwraca nick gracza albo None, gdy kod jest zły."""
+        now = time.monotonic()
+        tries = self._tries.setdefault(int(member.id), deque(maxlen=CODE_TRIES))
+        if len(tries) == CODE_TRIES and now - tries[0] < CODE_SECONDS:
+            return None
+        row = self._codes.pop(code.strip().upper(), None)
+        if row is None or row[3] <= now:
+            tries.append(now)
+            return None
+        tries.clear()
+        player, uuid_text, name, _ = row
+        client = self.client
+        before = self._links.get(player)
+        client.language.link_minecraft(player, member.id)
+        self._links[player] = int(member.id)
+        # Czego nauczyła się o graczu, przechodzi na osobę z Discorda, raz.
+        learned = client.language.get_user_affinity(player) if before is None else 0.0
+        if learned:
+            client.language.adjust_user_affinity(player, name, -learned)
+            client.language.adjust_user_affinity(member.id, member.display_name, learned)
+            async with client._brain_lock:
+                client._write_neural_social_memory(member.id, learned)
+        client._record_action("minecraft_link", f"{name} = {member.display_name}")
+        await client.minecraft.send("linked", player=uuid_text, name=member.display_name)
+        return name
+
+    def unlink(self, user_id: int) -> int:
+        """Rozłącza wszystkie postacie tej osoby. Sympatia zostaje na Discordzie."""
+        players = [p for p, user in self._links.items() if user == int(user_id)]
+        for player in players:
+            self.client.language.link_minecraft(player, None)
+            del self._links[player]
+        return len(players)
+
     # ---- rozmowa ---------------------------------------------------------------
 
     async def _hear(self, data: dict) -> None:
         client = self.client
-        who, text = player_id(data.get("id")), data.get("text")
-        if client.paused or who is None or not isinstance(text, str) or not text.strip():
+        text = data.get("text")
+        if client.paused or not isinstance(text, str) or not text.strip():
             return
+        person = self._person(data)
+        if person is None:
+            return
+        who, name = person.id, person.display_name
         text = text[:MAX_CHAT]
-        name = str(data.get("name") or "gracz")[:40]
-        self._meet(who, name)
         mentioned = bool(re.search(r"\bmucha\b", text.lower()))
         self._context = text
         client.language.learn(text)
@@ -335,11 +566,25 @@ class MinecraftMind:
         client._last_brain_event = f"MINECRAFT • {name}" + (" • mention" if mentioned else "")
         async with client._brain_lock:
             client.brain.inject_text(text, who, mentioned)
+            self._inject_feeling(who)
             client.brain.step(client.cfg.brain.steps_per_event)
             reply = self._words("minecraft-chat", self._last_reply,
                                 client.cfg.language.reply_cooldown_seconds)
         if reply and await self._say(reply):
             self._last_reply = time.monotonic()
+
+    def _inject_feeling(self, who: int) -> None:
+        """Sympatia do rozmówcy, tymi samymi bodźcami co na Discordzie."""
+        client, behavior = self.client, self.client.cfg.behavior
+        feeling = client._user_affinity(who)
+        if feeling >= float(behavior.familiar_affinity_threshold):
+            client.brain.inject("social:familiar-user", min(1.0, 0.35 + feeling), 128)
+        if feeling >= 0.35:
+            client.brain.inject("social:liked-user", min(1.0, feeling), 128)
+        elif feeling <= float(behavior.user_avoid_threshold):
+            client.brain.inject(f"social:disliked-user:{who}", min(1.0, -feeling), 96)
+            if behavior.ignore_disliked_users_text:
+                client._inject_social_aversion(who, feeling)
 
     async def _maybe_talk(self, scene: Scene) -> None:
         """Odzywa się sama z siebie, z tym samym rytmem i potrzebą co na głosowym."""
@@ -383,6 +628,7 @@ class MinecraftMind:
         text = (text or "")[:MAX_CHAT].strip()
         if text:
             client.brain.mark_language_output(text)
+            self._remember_act("speak")
         return text or None
 
     async def _say(self, text: str) -> bool:

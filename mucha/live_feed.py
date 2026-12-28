@@ -71,12 +71,29 @@ _LABELS = (
     ("minecraft:hurt", "strach", "ktoś ją uderzył albo się zraniła"),
     ("minecraft:monster", "strach", "potwór w pobliżu"),
     ("minecraft:fire", "strach", "ogień w pobliżu"),
+    ("minecraft:enemy", "strach", "w pobliżu ktoś, kogo nie lubi"),
+    ("minecraft:fed", "ludzie", "nakarmił ją w grze{: 0}"),
+    ("minecraft:petted", "ludzie", "pogłaskał ją w grze{: 0}"),
+    ("minecraft:beaten", "strach", "uderzył ją w grze{: 0}"),
+    ("minecraft:killed", "strach", "zabił ją w grze{: 0}"),
+    ("social:user-avoids-me", "ludzie", "ktoś jest dla niej niemiły{: 0}"),
+    ("social:repeated-rejection", "ludzie", "ktoś znowu jest niemiły{: 0}"),
+    ("internal:social-failure", "ludzie", "przykrość od ludzi"),
     ("minecraft:speech-drive", "potrzeby", "potrzeba mówienia w grze"),
     ("minecraft:speech-opportunity", "tlo", "może teraz coś powiedzieć"),
     ("internal:self-repeat", "potrzeby", "zauważyła, że się powtarza"),
     ("internal:rare-audio", "potrzeby", "rzadki dźwięk"),
     ("voice:rare-audio", "potrzeby", "rzadki dźwięk"),
 )
+
+
+_REWARDS = {
+    "minecraft_feed": "karmienie w grze",
+    "minecraft_pet": "głaskanie w grze",
+    "minecraft_hit": "uderzenie w grze",
+    "minecraft_kill": "śmierć z ręki gracza",
+    "minecraft_harm": "zraniła się w grze",
+}
 
 
 def describe(key: str, name: Callable[[int], str | None]) -> tuple[str, str]:
@@ -172,7 +189,7 @@ class LiveFeed:
             for (key, action), (count, total) in batch["items"].items():
                 if key.startswith("reward:"):
                     word = "nagroda" if total >= 0 else "kara"
-                    group, label = "nagrody", f"{word}: {key[len('reward:'):]}"
+                    group, label = "nagrody", f"{word}: {_REWARDS.get(key[7:], key[7:])}"
                 else:
                     group, label = describe(key, name)
                 row = merged.setdefault((group, label, action), [0, 0.0])

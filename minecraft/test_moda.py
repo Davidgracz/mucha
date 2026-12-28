@@ -11,7 +11,9 @@ import os
 import secrets
 import sys
 import tempfile
+import traceback
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -19,6 +21,7 @@ sys.path.insert(0, str(HERE.parent))
 from mucha.config import load_config
 from mucha.discord_bot import MuchaClient
 
+DISCORD = SimpleNamespace(id=111111111111111111, display_name="Ktoś z Discorda", bot=False)
 TOKEN_ENV = "MUCHA_MINECRAFT_TOKEN"
 LIMIT = 180
 
@@ -39,14 +42,25 @@ def make_client(folder):
     return client
 
 
+async def until(check, seconds=20.0):
+    for _ in range(int(seconds / 0.05)):
+        if value := check():
+            return value
+        await asyncio.sleep(0.05)
+    raise AssertionError("nie doczekano się")
+
+
 async def brain(client, file):
     """Odpowiada na etapy zapisywane przez FlyTests.prawdziwy_most."""
     bridge, done = client.minecraft, 0
-    while done < 8:
+    while done < 12:
         await asyncio.sleep(0.05)
         if not file.is_file():
             continue
-        state = json.loads(file.read_text(encoding="utf-8"))
+        try:
+            state = json.loads(file.read_text(encoding="utf-8"))
+        except OSError:  # Windows: gra właśnie podmienia plik
+            continue
         if state["etap"] == done:
             continue
         done = state["etap"]
@@ -69,10 +83,32 @@ async def brain(client, file):
             ).fetchone():
                 await asyncio.sleep(0.05)
             assert await client.minecraft_mind._say("słyszę cię")
+        elif done == 9:
+            # Cukier z gry zmienił sympatię gracza, jeszcze obcego dla Discorda.
+            who = await until(lambda: next(iter(client.language.user_affinities()), None))
+            assert who["user_id"] >= 2**62 and who["affinity"] > 0, who
+            print("po karmieniu:", round(client._user_affinity(who["user_id"]), 2), flush=True)
+            assert await client.minecraft_mind._say("nakarmiona")
+        elif done == 10:
+            mind = client.minecraft_mind
+            code = await until(lambda: next(iter(mind._codes), None))
+            assert await mind.link(DISCORD, code) == "test-mock-player"
+            liked = client._user_affinity(DISCORD.id)
+            print("ta sama osoba na Discordzie:", round(liked, 2), flush=True)
+            assert liked > 0
+            assert await mind._say("polaczone")
+        elif done == 11:
+            now = await until(lambda: (x := client._user_affinity(DISCORD.id)) < liked and (x,))
+            print("po uderzeniu w grze:", round(now[0], 2), flush=True)
+            assert await client.minecraft_mind._say("koniec")
 
 
 async def main():
     logging.basicConfig(level=logging.WARNING)
+    errors = []
+    watcher = logging.Handler(logging.ERROR)
+    watcher.emit = lambda record: errors.append(record.getMessage())
+    logging.getLogger().addHandler(watcher)
     os.environ[TOKEN_ENV] = secrets.token_urlsafe(32)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
@@ -83,6 +119,8 @@ async def main():
             await play(client, folder / "etap.json")
         finally:
             await client.close()
+    if errors:
+        raise SystemExit(f"TEST MODA NIE PRZESZEDŁ, błędy Muchy: {errors[:5]}")
     print("TEST MODA OK")
 
 
@@ -107,6 +145,8 @@ async def play(client, file):
     await asyncio.wait_for(asyncio.gather(read(), game.wait()), LIMIT)
     if game.returncode or not talking.done() or talking.exception():
         print("\n".join(x for x in lines if "[+" not in x)[-12000:])
+        if talking.done() and talking.exception():
+            traceback.print_exception(talking.exception())
         talking.cancel()
         raise SystemExit(f"TEST MODA NIE PRZESZEDŁ (gra: {game.returncode})")
     print("\n".join(line for line in lines if "GAME TESTS COMPLETE" in line or "required tests" in line))

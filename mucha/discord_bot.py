@@ -3815,7 +3815,8 @@ class MuchaClient(discord.Client):
         if message.guild is None or message.author.id == self.user.id:
             return
         if message.content.startswith(self.cfg.discord.command_prefix):
-            await self._admin_command(message)
+            if not await self._minecraft_command(message):
+                await self._admin_command(message)
             return
         if self.paused:
             return
@@ -8282,6 +8283,35 @@ class MuchaClient(discord.Client):
             debug["decision"] = "BŁĄD MOVE"
             debug["reason"] = f"{type(exc).__name__}: {exc}"
         self._voice_debug[guild.id] = debug
+
+    async def _minecraft_command(self, message: discord.Message) -> bool:
+        """!mucha mc KOD łączy konto z postacią w grze; komenda jest dla każdego."""
+        words = message.content[len(self.cfg.discord.command_prefix):].split()
+        if self.minecraft_mind is None or not words or words[0].lower() != "mc":
+            return False
+        if message.author.bot:
+            return True
+        quiet = self._is_text_channel_blocked(message.channel)
+        if len(words) == 2 and words[1].lower() in ("rozlacz", "rozłącz"):
+            count = self.minecraft_mind.unlink(message.author.id)
+            mark, answer = ("✅", "Rozłączone.") if count else ("⚠️", "Nic nie było połączone.")
+        elif len(words) == 2:
+            name = await self.minecraft_mind.link(message.author, words[1])
+            mark, answer = (
+                ("✅", f"Połączone: w grze to Ty jako {name}.") if name is not None
+                else ("❌", "Zły albo stary kod. W grze wpisz `/mucha polacz`.")
+            )
+        else:
+            mark, answer = "ℹ️", "W grze wpisz `/mucha polacz`, a tutaj `!mucha mc KOD`. Rozłączenie: `!mucha mc rozlacz`."
+        try:
+            await message.add_reaction(mark)
+            if not quiet:
+                await message.channel.send(
+                    answer, allowed_mentions=discord.AllowedMentions.none()
+                )
+        except (discord.Forbidden, discord.HTTPException):
+            log.warning("Nie udało się odpowiedzieć na komendę mc")
+        return True
 
     async def _admin_command(self, message: discord.Message):
         if not isinstance(message.author, discord.Member) or not message.author.guild_permissions.administrator:
