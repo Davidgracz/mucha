@@ -1,6 +1,6 @@
 # Mucha w Minecrafcie
 
-Mod NeoForge 21.1.269 lub nowszy dla Minecrafta 1.21.1. Daje Musze z Discorda ciało w grze. Potrzebują go serwer i każdy gracz.
+Mod NeoForge 21.1.268 lub nowszy dla Minecrafta 1.21.1. Daje Musze z Discorda ciało w grze. Potrzebują go serwer i każdy gracz.
 
 **Co już działa:** Mucha widzi graczy, potwory, ogień, noc i deszcz, a jej sieć wybiera, co robić: podlecieć do kogoś, zwiedzać, usiąść, zostać albo uciec. Czyta publiczny czat i odpowiada na nim. Gdy bot nie działa, siada i zasypia.
 **Czego jeszcze nie ma:** nagród i kar (karmienie, głaskanie, uderzenia) oraz łączenia kont z Discordem. To etap 4 w [PLAN.md](PLAN.md).
@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.1.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.1.1.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 

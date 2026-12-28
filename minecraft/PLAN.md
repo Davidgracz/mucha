@@ -62,4 +62,4 @@ Pierwsza wersja do zabawy jest po etapie 3.
 
 ## Wersje
 
-Minecraft 1.21.1, NeoForge 21.1.269, ModDevGradle 2.0.152, Gradle 9.2.1, Java 21 (jest już na komputerze). Mod nie potrzebuje dodatkowych bibliotek: Java 21 ma wbudowanego klienta WebSocket, a Mucha używa już `aiohttp`.
+Minecraft 1.21.1, NeoForge 21.1.268, ModDevGradle 2.0.152, Gradle 9.2.1, Java 21 (jest już na komputerze). Mod nie potrzebuje dodatkowych bibliotek: Java 21 ma wbudowanego klienta WebSocket, a Mucha używa już `aiohttp`.
