@@ -1,0 +1,126 @@
+A. Te same bodźce: zgodność decyzji na VC (co najmniej 2 możliwe akcje) z prawdziwą siecią
+wariant      siec szum    n  zgodnosc   kappa  r(move-stay)  r(leave-stay)   wybory
+real            0    0  634     1.000    1.00         1.000          1.000   {'voice_move': 398, 'stay': 176, 'voice_leave': 60}
+real            0    1  634     0.757    0.55         0.946          0.931   {'voice_move': 393, 'stay': 130, 'voice_leave': 111}
+real            0    2  634     0.778    0.59         0.946          0.910   {'voice_move': 377, 'stay': 174, 'voice_leave': 83}
+real            0    3  634     0.815    0.65         0.947          0.919   {'voice_move': 379, 'stay': 187, 'voice_leave': 68}
+real            0    4  634     0.819    0.66         0.942          0.912   {'voice_move': 391, 'stay': 162, 'voice_leave': 81}
+real            0    5  634     0.748    0.55         0.939          0.908   {'voice_move': 351, 'stay': 174, 'voice_leave': 109}
+shuf_all        0    0  634     0.614    0.26         0.350          0.713   {'voice_move': 393, 'stay': 179, 'voice_leave': 62}
+shuf_all        0    1  634     0.618    0.24         0.342          0.731   {'voice_move': 436, 'stay': 128, 'voice_leave': 70}
+shuf_all        1    0  634     0.579    0.21         0.338          0.711   {'voice_move': 396, 'stay': 126, 'voice_leave': 112}
+shuf_all        1    2  634     0.573    0.23         0.317          0.752   {'voice_move': 366, 'stay': 135, 'voice_leave': 133}
+shuf_all        2    0  634     0.566    0.11         0.161          0.839   {'stay': 136, 'voice_move': 448, 'voice_leave': 50}
+shuf_all        2    3  634     0.549    0.07         0.127          0.831   {'stay': 148, 'voice_move': 447, 'voice_leave': 39}
+shuf_all        3    0  634     0.514    0.09         0.012          0.863   {'voice_move': 402, 'stay': 116, 'voice_leave': 116}
+shuf_all        3    4  634     0.514    0.09        -0.040          0.854   {'stay': 114, 'voice_move': 401, 'voice_leave': 119}
+shuf_all        4    0  634     0.588    0.11         0.180          0.748   {'stay': 66, 'voice_move': 507, 'voice_leave': 61}
+shuf_all        4    5  634     0.628    0.21         0.274          0.787   {'stay': 108, 'voice_move': 482, 'voice_leave': 44}
+shuf_class      0    0  634     0.639    0.05         0.533          0.453   {'voice_move': 623, 'voice_leave': 10, 'stay': 1}
+shuf_class      0    1  634     0.639    0.06         0.530          0.437   {'voice_move': 621, 'voice_leave': 11, 'stay': 2}
+shuf_class      1    0  634     0.405    0.02         0.033          0.902   {'stay': 291, 'voice_leave': 86, 'voice_move': 257}
+shuf_class      1    2  634     0.413    0.05         0.011          0.870   {'stay': 294, 'voice_move': 238, 'voice_leave': 102}
+shuf_class      2    0  634     0.388   -0.03         0.076          0.793   {'stay': 252, 'voice_leave': 97, 'voice_move': 285}
+shuf_class      2    3  634     0.385    0.01         0.131          0.748   {'stay': 259, 'voice_leave': 127, 'voice_move': 248}
+shuf_class      3    0  634     0.505    0.07         0.289          0.779   {'voice_move': 434, 'voice_leave': 180, 'stay': 20}
+shuf_class      3    4  634     0.503    0.10         0.291          0.753   {'voice_move': 412, 'voice_leave': 194, 'stay': 28}
+shuf_class      4    0  634     0.497    0.07         0.231          0.894   {'voice_move': 339, 'stay': 269, 'voice_leave': 26}
+shuf_class      4    5  634     0.541    0.17         0.265          0.881   {'voice_move': 329, 'stay': 271, 'voice_leave': 34}
+shuf_prop       0    0  634     0.683    0.25         0.933          0.893   {'voice_move': 570, 'voice_leave': 59, 'stay': 5}
+shuf_prop       0    1  634     0.689    0.27         0.910          0.889   {'voice_move': 562, 'voice_leave': 54, 'stay': 18}
+shuf_prop       1    0  634     0.655    0.15         0.919          0.888   {'voice_move': 591, 'voice_leave': 42, 'stay': 1}
+shuf_prop       1    2  634     0.694    0.25         0.907          0.863   {'voice_move': 584, 'voice_leave': 32, 'stay': 18}
+shuf_prop       2    0  634     0.656    0.12         0.930          0.891   {'voice_move': 611, 'voice_leave': 23}
+shuf_prop       2    3  634     0.667    0.16         0.911          0.840   {'voice_move': 606, 'voice_leave': 28}
+shuf_prop       3    0  634     0.674    0.23         0.930          0.902   {'voice_move': 570, 'voice_leave': 52, 'stay': 12}
+shuf_prop       3    4  634     0.666    0.18         0.923          0.858   {'voice_move': 593, 'voice_leave': 40, 'stay': 1}
+shuf_prop       4    0  634     0.666    0.18         0.920          0.836   {'voice_move': 587, 'voice_leave': 39, 'stay': 8}
+shuf_prop       4    5  634     0.655    0.14         0.922          0.859   {'voice_move': 600, 'voice_leave': 30, 'stay': 4}
+zero_prop       0    0  634     0.666    0.15         0.926          0.947   {'voice_move': 610, 'voice_leave': 24}
+zero_prop       0    1  634     0.662    0.14         0.918          0.932   {'voice_move': 610, 'voice_leave': 23, 'stay': 1}
+zero_prop       0    2  634     0.662    0.14         0.913          0.933   {'voice_move': 612, 'voice_leave': 22}
+srednio: {'sanity': [1.0, 1.0, 1.0, 1.0], 'real': [0.783, 0.599, 0.944, 0.916], 'shuf_all': [0.574, 0.163, 0.206, 0.783], 'shuf_class': [0.491, 0.057, 0.239, 0.751], 'shuf_prop': [0.67, 0.194, 0.92, 0.872], 'zero_prop': [0.664, 0.141, 0.919, 0.937]}
+poza VC, remis stay/join rozstrzygniety losowo: Counter({(False, None): 202, (False, 'neural-evidence'): 15})
+
+A2. Te same bodźce: zgodność wyboru kanału z prawdziwą siecią (tylko nowa wersja)
+real            0    0  n=462  zgodnosc 1.000  przypadek 0.144  r wynikow 1.000
+real            0    1  n=462  zgodnosc 0.305  przypadek 0.144  r wynikow 0.303
+real            0    2  n=462  zgodnosc 0.303  przypadek 0.144  r wynikow 0.321
+real            0    3  n=462  zgodnosc 0.286  przypadek 0.144  r wynikow 0.305
+real            0    4  n=462  zgodnosc 0.264  przypadek 0.144  r wynikow 0.278
+real            0    5  n=462  zgodnosc 0.318  przypadek 0.144  r wynikow 0.332
+shuf_all        0    0  n=462  zgodnosc 0.374  przypadek 0.144  r wynikow 0.423
+shuf_all        0    1  n=462  zgodnosc 0.193  przypadek 0.144  r wynikow 0.110
+shuf_all        1    0  n=462  zgodnosc 0.338  przypadek 0.144  r wynikow 0.452
+shuf_all        1    2  n=462  zgodnosc 0.184  przypadek 0.144  r wynikow 0.064
+shuf_all        2    0  n=462  zgodnosc 0.424  przypadek 0.144  r wynikow 0.563
+shuf_all        2    3  n=462  zgodnosc 0.199  przypadek 0.144  r wynikow 0.134
+shuf_all        3    0  n=462  zgodnosc 0.368  przypadek 0.144  r wynikow 0.478
+shuf_all        3    4  n=462  zgodnosc 0.184  przypadek 0.144  r wynikow 0.093
+shuf_all        4    0  n=462  zgodnosc 0.307  przypadek 0.144  r wynikow 0.374
+shuf_all        4    5  n=462  zgodnosc 0.173  przypadek 0.144  r wynikow 0.037
+shuf_class      0    0  n=462  zgodnosc 0.496  przypadek 0.144  r wynikow 0.603
+shuf_class      0    1  n=462  zgodnosc 0.301  przypadek 0.144  r wynikow 0.201
+shuf_class      1    0  n=462  zgodnosc 0.418  przypadek 0.144  r wynikow 0.558
+shuf_class      1    2  n=462  zgodnosc 0.266  przypadek 0.144  r wynikow 0.193
+shuf_class      2    0  n=462  zgodnosc 0.457  przypadek 0.144  r wynikow 0.599
+shuf_class      2    3  n=462  zgodnosc 0.210  przypadek 0.144  r wynikow 0.200
+shuf_class      3    0  n=462  zgodnosc 0.429  przypadek 0.144  r wynikow 0.569
+shuf_class      3    4  n=462  zgodnosc 0.214  przypadek 0.144  r wynikow 0.168
+shuf_class      4    0  n=462  zgodnosc 0.455  przypadek 0.144  r wynikow 0.616
+shuf_class      4    5  n=462  zgodnosc 0.262  przypadek 0.144  r wynikow 0.225
+shuf_prop       0    0  n=462  zgodnosc 0.318  przypadek 0.144  r wynikow 0.450
+shuf_prop       0    1  n=462  zgodnosc 0.158  przypadek 0.144  r wynikow 0.031
+shuf_prop       1    0  n=462  zgodnosc 0.348  przypadek 0.144  r wynikow 0.467
+shuf_prop       1    2  n=462  zgodnosc 0.143  przypadek 0.144  r wynikow -0.001
+shuf_prop       2    0  n=462  zgodnosc 0.314  przypadek 0.144  r wynikow 0.463
+shuf_prop       2    3  n=462  zgodnosc 0.132  przypadek 0.144  r wynikow 0.002
+shuf_prop       3    0  n=462  zgodnosc 0.361  przypadek 0.144  r wynikow 0.471
+shuf_prop       3    4  n=462  zgodnosc 0.123  przypadek 0.144  r wynikow 0.004
+shuf_prop       4    0  n=462  zgodnosc 0.359  przypadek 0.144  r wynikow 0.465
+shuf_prop       4    5  n=462  zgodnosc 0.145  przypadek 0.144  r wynikow 0.041
+zero_prop       0    0  n=462  zgodnosc 0.387  przypadek 0.144  r wynikow 0.580
+zero_prop       0    1  n=462  zgodnosc 0.149  przypadek 0.144  r wynikow 0.002
+zero_prop       0    2  n=462  zgodnosc 0.147  przypadek 0.144  r wynikow 0.005
+srednio: {'sanity': [1.0, 1.0], 'real': [0.295, 0.308], 'shuf_all': [0.274, 0.273], 'shuf_class': [0.351, 0.393], 'shuf_prop': [0.24, 0.239], 'zero_prop': [0.228, 0.196]}
+prawdziwa siec wybiera kanal z najsilniejszym bodzcem: 0.245 (113/462)
+
+B. Niezalezne symulacje
+miara                      real            shuf_all          shuf_class           shuf_prop           zero_prop
+moves_h           43.87 ±  8.40       44.93 ±  7.95       42.13 ± 13.38       43.47 ±  4.12       51.20 ±  3.87
+leaves_h           7.20 ±  6.23        5.87 ±  5.61        8.93 ± 10.80        8.13 ±  4.09        2.27 ±  2.39
+joins_h            7.73 ±  6.23        6.53 ±  5.61        9.60 ± 10.80        8.53 ±  4.09        2.93 ±  2.39
+dwell_med         60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00       60.00 ±  0.00
+on                 0.92 ±  0.04        0.97 ±  0.04        0.96 ±  0.04        0.90 ±  0.01        0.91 ±  0.01
+p_stay             0.26 ±  0.05        0.36 ±  0.03        0.33 ±  0.11        0.16 ±  0.04        0.05 ±  0.06
+p_move             0.63 ±  0.11        0.57 ±  0.09        0.55 ±  0.18        0.71 ±  0.08        0.91 ±  0.09
+p_leave            0.11 ±  0.09        0.08 ±  0.08        0.12 ±  0.14        0.13 ±  0.07        0.04 ±  0.04
+p permutacyjne wzgledem real (5 na 5, najmniejsze mozliwe 0.008):
+  shuf_all     {'moves_h': 0.873, 'leaves_h': 0.754, 'joins_h': 0.778, 'dwell_med': 1.0, 'on': 0.095, 'p_stay': 0.008, 'p_move': 0.302, 'p_leave': 0.651}
+  shuf_class   {'moves_h': 0.849, 'leaves_h': 0.841, 'joins_h': 0.841, 'dwell_med': 1.0, 'on': 0.206, 'p_stay': 0.206, 'p_move': 0.437, 'p_leave': 0.865}
+  shuf_prop    {'moves_h': 0.992, 'leaves_h': 0.786, 'joins_h': 0.81, 'dwell_med': 1.0, 'on': 0.27, 'p_stay': 0.024, 'p_move': 0.262, 'p_leave': 0.643}
+  zero_prop    {'moves_h': 0.119, 'leaves_h': 0.159, 'joins_h': 0.183, 'dwell_med': 1.0, 'on': 0.444, 'p_stay': 0.008, 'p_move': 0.016, 'p_leave': 0.183}
+grupy neuronow akcji: {'real': {'speak': 128, 'react': 128, 'voice_join': 128, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}, 'shuf_all': {'speak': 128, 'react': 87, 'voice_join': 42, 'voice_move': 26, 'voice_leave': 36, 'explore': 26, 'stay': 16}, 'shuf_class': {'speak': 128, 'react': 128, 'voice_join': 128, 'voice_move': 128, 'voice_leave': 128, 'explore': 128, 'stay': 64}, 'shuf_prop': {'speak': 128, 'react': 128, 'voice_join': 128, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}, 'zero_prop': {'speak': 128, 'react': 128, 'voice_join': 128, 'voice_move': 128, 'voice_leave': 104, 'explore': 128, 'stay': 56}}
+
+
+Z PRAWDZIWĄ SIECIĄ (inny szum)
+wariant       n           kappa akcji         kappa wyrównana           ten sam kanał
+real          5       0.576 (0.52-0.65)       0.582 (0.54-0.64)       0.295 (0.26-0.32)
+shuf_prop     5       0.201 (0.15-0.25)       0.547 (0.51-0.58)       0.140 (0.12-0.16)
+shuf_all      5       0.169 (0.06-0.23)       0.170 (0.04-0.25)       0.187 (0.17-0.20)
+shuf_class    5       0.068 (0.01-0.15)       0.093 (-0.05-0.27)       0.251 (0.21-0.30)
+zero_prop     2       0.150 (0.14-0.16)       0.602 (0.60-0.60)       0.148 (0.15-0.15)
+
+SAMA ZE SOBĄ (ta sama sieć, inny szum)
+wariant       n           kappa akcji         kappa wyrównana           ten sam kanał
+real         15       0.606 (0.52-0.69)       0.607 (0.54-0.69)       0.307 (0.26-0.33)
+shuf_prop     5       0.507 (0.38-0.77)       0.508 (0.30-0.80)       0.157 (0.13-0.18)
+shuf_all      5       0.230 (0.20-0.26)       0.237 (0.20-0.30)       0.313 (0.26-0.38)
+shuf_class    5       0.513 (0.25-0.73)       0.519 (0.27-0.73)       0.298 (0.27-0.32)
+zero_prop     3       0.931 (0.90-0.98)       0.945 (0.92-0.96)       0.154 (0.14-0.18)
+
+p (jednostronne: prawdziwa sieć zgodniejsza z sobą niż wariant):
+  shuf_prop    [0.004, 0.083, 0.004]
+  shuf_all     [0.004, 0.004, 0.004]
+  shuf_class   [0.004, 0.004, 0.028]
+losowy wybór kanału: 0.144 decyzji akcji 634 wyborów kanału 462

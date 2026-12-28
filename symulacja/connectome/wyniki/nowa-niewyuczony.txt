@@ -1,0 +1,22 @@
+A. Te same bodźce: zgodność decyzji na VC (co najmniej 2 możliwe akcje) z prawdziwą siecią
+wariant      siec szum    n  zgodnosc   kappa  r(move-stay)  r(leave-stay)   wybory
+real            0    0  634     1.000    1.00         1.000          1.000   {'voice_leave': 589, 'voice_move': 45}
+real            0    1  634     0.703   -0.08         0.535          0.083   {'voice_leave': 489, 'voice_move': 73, 'stay': 72}
+real            0    2  634     0.740    0.11         0.632          0.565   {'voice_leave': 470, 'stay': 7, 'voice_move': 157}
+real            0    3  634     0.860    0.09         0.435          0.363   {'voice_leave': 574, 'stay': 14, 'voice_move': 46}
+shuf_prop       0    0  634     0.404    0.04         0.678          0.448   {'voice_leave': 241, 'stay': 176, 'voice_move': 217}
+shuf_prop       1    0  634     0.222    0.02         0.681          0.464   {'stay': 118, 'voice_move': 406, 'voice_leave': 110}
+shuf_prop       2    0  634     0.297    0.03         0.650          0.399   {'stay': 79, 'voice_leave': 157, 'voice_move': 398}
+srednio: {'sanity': [1.0, 1.0, 1.0, 1.0], 'real': [0.768, 0.041, 0.534, 0.337], 'shuf_prop': [0.308, 0.031, 0.67, 0.437]}
+poza VC, remis stay/join rozstrzygniety losowo: Counter({(False, None): 217})
+
+A2. Te same bodźce: zgodność wyboru kanału z prawdziwą siecią (tylko nowa wersja)
+real            0    0  n=462  zgodnosc 1.000  przypadek 0.144  r wynikow 1.000
+real            0    1  n=462  zgodnosc 0.281  przypadek 0.144  r wynikow 0.284
+real            0    2  n=462  zgodnosc 0.266  przypadek 0.144  r wynikow 0.294
+real            0    3  n=462  zgodnosc 0.245  przypadek 0.144  r wynikow 0.265
+shuf_prop       0    0  n=462  zgodnosc 0.320  przypadek 0.144  r wynikow 0.433
+shuf_prop       1    0  n=462  zgodnosc 0.327  przypadek 0.144  r wynikow 0.444
+shuf_prop       2    0  n=462  zgodnosc 0.338  przypadek 0.144  r wynikow 0.442
+srednio: {'sanity': [1.0, 1.0], 'real': [0.264, 0.281], 'shuf_prop': [0.328, 0.44]}
+prawdziwa siec wybiera kanal z najsilniejszym bodzcem: 0.214 (99/462)

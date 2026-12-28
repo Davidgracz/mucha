@@ -1,0 +1,128 @@
+{
+ "liczba_losowych": 99,
+ "miary": {
+  "powtarzalnosc_kanalu": {
+   "prawdziwa": 0.3963824289405685,
+   "losowe_srednia": 0.4545434244831316,
+   "losowe_95": [
+    0.38015934539190355,
+    0.5400100488084982
+   ],
+   "wyzszych": 93,
+   "p": 0.14
+  },
+  "kappa_czynnosci": {
+   "prawdziwa": 0.0024626781322200433,
+   "losowe_srednia": 0.041481277345645134,
+   "losowe_95": [
+    -0.036802941882867264,
+    0.16548171374537624
+   ],
+   "wyzszych": 83,
+   "p": 0.34,
+   "p_Holm": 0.72
+  },
+  "udzial_stay": {
+   "prawdziwa": 0.2554945054945055,
+   "losowe_srednia": 0.33495670995670995,
+   "losowe_95": [
+    0.11112637362637362,
+    0.5728021978021978
+   ],
+   "wyzszych": 65,
+   "p": 0.7,
+   "p_Holm": 0.72
+  },
+  "udzial_voice_move": {
+   "prawdziwa": 0.1346153846153846,
+   "losowe_srednia": 0.3472083472083472,
+   "losowe_95": [
+    0.07177197802197803,
+    0.7522664835164832
+   ],
+   "wyzszych": 88,
+   "p": 0.24,
+   "p_Holm": 0.72
+  },
+  "udzial_voice_leave": {
+   "prawdziwa": 0.6098901098901099,
+   "losowe_srednia": 0.31783494283494285,
+   "losowe_95": [
+    0.041826923076923074,
+    0.6617445054945055
+   ],
+   "wyzszych": 6,
+   "p": 0.14,
+   "p_Holm": 0.56
+  },
+  "trafnosc_kanalu": {
+   "prawdziwa": 0.3199152542372881,
+   "losowe_srednia": 0.41412001369628487,
+   "losowe_95": [
+    0.34396186440677967,
+    0.47902542372881357
+   ],
+   "wyzszych": 97,
+   "p": 0.06,
+   "p_Holm": 0.3
+  }
+ },
+ "opisowo": {
+  "shuf_all_1000": {
+   "powtarzalnosc_kanalu": 0.2803904679873672,
+   "kappa_czynnosci": 0.00804739360052114,
+   "udzial_stay": 0.36813186813186816,
+   "udzial_voice_move": 0.34203296703296704,
+   "udzial_voice_leave": 0.28983516483516486,
+   "trafnosc_kanalu": 0.3305084745762712
+  },
+  "shuf_all_1001": {
+   "powtarzalnosc_kanalu": 0.3986792994544932,
+   "kappa_czynnosci": 0.043958855103361415,
+   "udzial_stay": 0.6236263736263736,
+   "udzial_voice_move": 0.19093406593406592,
+   "udzial_voice_leave": 0.18543956043956045,
+   "trafnosc_kanalu": 0.4576271186440678
+  },
+  "shuf_all_1002": {
+   "powtarzalnosc_kanalu": 0.29313809933964974,
+   "kappa_czynnosci": 0.01680243027192985,
+   "udzial_stay": 0.3942307692307692,
+   "udzial_voice_move": 0.2802197802197802,
+   "udzial_voice_leave": 0.32554945054945056,
+   "trafnosc_kanalu": 0.3686440677966102
+  },
+  "shuf_prop_1000": {
+   "powtarzalnosc_kanalu": 0.14151593453919037,
+   "kappa_czynnosci": 0.009391744990775126,
+   "udzial_stay": 0.31456043956043955,
+   "udzial_voice_move": 0.3008241758241758,
+   "udzial_voice_leave": 0.38461538461538464,
+   "trafnosc_kanalu": 0.09322033898305085
+  },
+  "shuf_prop_1001": {
+   "powtarzalnosc_kanalu": 0.13316106804478897,
+   "kappa_czynnosci": 0.05648561060267839,
+   "udzial_stay": 0.22802197802197802,
+   "udzial_voice_move": 0.45879120879120877,
+   "udzial_voice_leave": 0.3131868131868132,
+   "trafnosc_kanalu": 0.11440677966101695
+  },
+  "shuf_prop_1002": {
+   "powtarzalnosc_kanalu": 0.13006029285099052,
+   "kappa_czynnosci": 0.06374162366719749,
+   "udzial_stay": 0.42857142857142855,
+   "udzial_voice_move": 0.3434065934065934,
+   "udzial_voice_leave": 0.22802197802197802,
+   "trafnosc_kanalu": 0.13135593220338984
+  },
+  "zero_prop_0": {
+   "powtarzalnosc_kanalu": 0.12612690209589433,
+   "kappa_czynnosci": -0.008304411149757626,
+   "udzial_stay": 0.37774725274725274,
+   "udzial_voice_move": 0.2967032967032967,
+   "udzial_voice_leave": 0.32554945054945056,
+   "trafnosc_kanalu": 0.11228813559322035
+  }
+ }
+}

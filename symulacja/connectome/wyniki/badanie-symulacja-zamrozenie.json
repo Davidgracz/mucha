@@ -1,0 +1,29 @@
+{
+ "czas": "2026-12-25 19:34:30",
+ "sha256": {
+  "mucha\\__init__.py": "91447944015cec709e8aa7655f7e9d64e1e4508e7023a57fe3746911c0fc6fed",
+  "mucha\\brain.py": "288ec600117dd04d8e1766f2218a22f40f0afafd02a8211d707678cc48fac3df",
+  "mucha\\compute.py": "d3567156dd6f19630948e9a74fa6c34a42954aef57b05a4c8d9072038e508cb9",
+  "mucha\\config.py": "c3b0512a926fe23d82ab79a9cf6885e54f08561e9b5192c3d565230d39397948",
+  "mucha\\connectome.py": "a677befd3dde3389e5bdecf2da9214b7f6d554ae4946163fc44c1cf41057bbc3",
+  "mucha\\console_ui.py": "7ac5364b3d9b8ffdb373d4207a5b9b62de7374ac59f05d70d79dcaf50c65aba8",
+  "mucha\\decision_log.py": "41057be07a9d8ae92bd3e74d7f26ff44db5c36d6463b98a7192687d16598dc84",
+  "mucha\\discord_bot.py": "ea573f0cea4d6003b8418158e0c1b02b028de0c52fd6b78cfe1485cabee16fec",
+  "mucha\\discord_voice_fix.py": "e5f17261813b3773870495bba41a1df435fa8b2901b1e28761d31406f5203d18",
+  "mucha\\episodic.py": "591c97cf70c061ab998ec5ed23243d2210c66c8ca65aa2bb87205c06b622f4ff",
+  "mucha\\language.py": "decd9a22b98f8e022da885dd98ff53b643f164cb9f88393f71a1b63ceac5bf03",
+  "mucha\\web_ui.py": "cb2d58f932ce06696a0be636373adce39ac0055191a21f2d33f58da15180f8de",
+  "symulacja\\connectome\\badanie.py": "3e92da257f1c9851e883b16c68b007ef3c174c026243f0a0fd9d2607ad587ed1",
+  "symulacja\\connectome\\lib.py": "8b448fdd86baa53b50a4b2c32f16cfdedcc3f27920efdf595387c143ab3f9ec6",
+  "symulacja\\connectome\\run.py": "c6ab79693496471434347760cd465928ff76ffc10445c27a2f062a6250f7d839",
+  "symulacja\\connectome\\tasowanie.py": "980ad8ecd34e0783a463ce96a7cbcc4965405ddb8071038fe7b9313563d3abf8",
+  "symulacja\\connectome\\na_zywo.py": "1be4a3804f9bb73e1e16fa0fed794aab37d30fa60a3316db6915a7305d970aa1",
+  "symulacja\\connectome\\PLAN_BADANIA.md": "608afdd436559b4e63cf10ca223c21debf695347ff7bd5cba3f8069cfba6fb09",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-badanie-symulacja\\tasma_100.pkl": "7dd8f4394c635b4a7fd3327a91afceadca82b296233a1edadffe037a3fb5544e",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-badanie-symulacja\\tasma_101.pkl": "5850c551ea918a900463a100e845ae7ab4a01986b31a708d77282fe8f9534a9c",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-badanie-symulacja\\tasma_102.pkl": "dd789cf81c543ad65839a0c47cc24a6478c33d7aa807a9c46e4f1f67841d783f",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-172143-przed-restartem-nowa-wersja\\config.toml": "de22eadb01f52060d32026ca74bf31f9d014e6ebe919d16d499994e647f5569a",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-172143-przed-restartem-nowa-wersja\\config.local.toml": "337cfb76a8676d26436293118c5585fa576f0408a5445ae573fb19f0fbe428de",
+  "C:\\Users\\dawid\\mucha-badania\\20261225-172143-przed-restartem-nowa-wersja\\data\\connectome\\matrix.npz": "6e329da8e3b34dba7976f6f7388194aef944e238c3761f2a32d79c1d5dff5609"
+ }
+}

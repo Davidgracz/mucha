@@ -1,0 +1,23 @@
+real sieć 0 szum 0 zamiana 0 x1 siła 1 | przed 0.61 (60%) | po nauce 0.48 (50%) | po 2000 krokach 0.45 (50%) | synaps 440
+KONTROLA real sieć 0 szum 0 zamiana 0 x1 siła 1 | przed 0.68 (50%) | po nauce 0.72 (50%) | po 2000 krokach 0.57 (50%) | synaps 438
+real sieć 0 szum 2 zamiana 0 x1 siła 1 | przed 0.57 (53%) | po nauce 0.48 (43%) | po 2000 krokach 0.43 (50%) | synaps 433
+shuf_all sieć 1 szum 1 zamiana 0 x1 siła 1 | przed 0.50 (50%) | po nauce 0.45 (48%) | po 2000 krokach 0.47 (45%) | synaps 70
+real sieć 0 szum 1 zamiana 0 x1 siła 1 | przed 0.41 (50%) | po nauce 0.55 (50%) | po 2000 krokach 0.56 (50%) | synaps 433
+shuf_all sieć 0 szum 0 zamiana 0 x1 siła 1 | przed 0.52 (52%) | po nauce 0.51 (53%) | po 2000 krokach 0.63 (60%) | synaps 72
+real sieć 0 szum 0 zamiana 1 x1 siła 1 | przed 0.39 (40%) | po nauce 0.53 (47%) | po 2000 krokach 0.51 (50%) | synaps 439
+real sieć 0 szum 1 zamiana 0 x10 siła 1 | przed 0.41 (50%) | po nauce 0.54 (50%) | po 2000 krokach 0.53 (50%) | synaps 486
+real sieć 0 szum 1 zamiana 1 x1 siła 1 | przed 0.59 (50%) | po nauce 0.51 (50%) | po 2000 krokach 0.52 (50%) | synaps 439
+real sieć 0 szum 0 zamiana 0 x10 siła 1 | przed 0.61 (60%) | po nauce 0.48 (50%) | po 2000 krokach 0.43 (50%) | synaps 471
+shuf_all sieć 0 szum 0 zamiana 1 x1 siła 1 | przed 0.48 (48%) | po nauce 0.57 (52%) | po 2000 krokach 0.36 (38%) | synaps 79
+shuf_all sieć 2 szum 2 zamiana 0 x1 siła 1 | przed 0.57 (52%) | po nauce 0.49 (53%) | po 2000 krokach 0.52 (45%) | synaps 64
+real sieć 0 szum 2 zamiana 1 x1 siła 1 | przed 0.43 (47%) | po nauce 0.62 (50%) | po 2000 krokach 0.46 (48%) | synaps 433
+real sieć 0 szum 1 zamiana 1 x10 siła 1 | przed 0.59 (50%) | po nauce 0.48 (48%) | po 2000 krokach 0.49 (50%) | synaps 484
+shuf_all sieć 2 szum 2 zamiana 1 x1 siła 1 | przed 0.43 (48%) | po nauce 0.51 (47%) | po 2000 krokach 0.49 (50%) | synaps 61
+shuf_all sieć 1 szum 1 zamiana 1 x1 siła 1 | przed 0.50 (50%) | po nauce 0.63 (57%) | po 2000 krokach 0.53 (47%) | synaps 84
+real sieć 0 szum 0 zamiana 1 x10 siła 1 | przed 0.39 (40%) | po nauce 0.51 (50%) | po 2000 krokach 0.52 (45%) | synaps 480
+KONTROLA real sieć 0 szum 1 zamiana 0 x1 siła 4 | przed 0.43 (50%) | po nauce 0.64 (50%) | po 2000 krokach 0.66 (50%) | synaps 838
+real sieć 0 szum 1 zamiana 0 x1 siła 4 | przed 0.39 (50%) | po nauce 0.46 (50%) | po 2000 krokach 0.57 (50%) | synaps 435
+real sieć 0 szum 1 zamiana 1 x1 siła 4 | przed 0.61 (50%) | po nauce 0.53 (50%) | po 2000 krokach 0.48 (50%) | synaps 441
+KONTROLA real sieć 0 szum 0 zamiana 0 x1 siła 4 | przed 0.56 (50%) | po nauce 0.75 (50%) | po 2000 krokach 0.69 (50%) | synaps 837
+real sieć 0 szum 0 zamiana 1 x1 siła 4 | przed 0.39 (45%) | po nauce 0.54 (52%) | po 2000 krokach 0.53 (50%) | synaps 437
+real sieć 0 szum 0 zamiana 0 x1 siła 4 | przed 0.61 (55%) | po nauce 0.48 (50%) | po 2000 krokach 0.49 (50%) | synaps 441

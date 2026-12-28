@@ -55,22 +55,7 @@ DB.asyncio = AShim()
 
 
 # ---------- warianty connectome ----------
-def shuffle(m, seed, groups=None):
-    """Losowe połączenia z dokładnie zachowanymi: liczbą wejść i wyjść każdego neuronu,
-    siłami i znakami jego wejść (bilans pobudzenia i hamowania) oraz znakiem neuronów.
-    Zamieniane są tylko źródła połączeń o tym samym znaku; z groups także między tymi
-    samymi klasami neuronów."""
-    rng = np.random.default_rng(10_000 + seed)
-    m = m.tocsr(); pre = m.indices
-    key = (m.data < 0).astype(np.int64)
-    if groups is not None:
-        post = np.repeat(np.arange(m.shape[0]), np.diff(m.indptr)); k = int(groups.max()) + 1
-        key = key * k * k + groups[post].astype(np.int64) * k + groups[pre]
-    out = pre.copy()
-    out[np.argsort(key, kind="stable")] = pre[np.lexsort((rng.random(len(pre)), key))]
-    r = sparse.csr_matrix((m.data.copy(), out, m.indptr.copy()), shape=m.shape)
-    r.sum_duplicates(); r.sort_indices()
-    return r
+from tasowanie import shuffle
 
 
 VARIANTS = {
@@ -154,7 +139,7 @@ IDLE = DB.MuchaClient.__dict__["idle_loop"].coro
 VOICE = DB.MuchaClient.__dict__["voice_loop"].coro
 
 
-def make(variant="real", wseed=0, seed=0, nch=8, nhum=5, learned=True):
+def make(variant="real", wseed=0, seed=0, nch=8, nhum=5, learned=True, overrides=None):
     d = pathlib.Path(tempfile.mkdtemp(prefix="mc_"))
     TMP.append(d)
     for f in ("config.toml", "config.local.toml"): shutil.copy(SNAP / f, d / f); (d / f).chmod(0o666)
@@ -166,6 +151,8 @@ def make(variant="real", wseed=0, seed=0, nch=8, nhum=5, learned=True):
     st(cfg.brain, "connectome_dir", SNAP / "data" / "connectome"); st(cfg.brain, "backend", "cpu"); st(cfg.brain, "state_file", d / "state" / "brain_state.npz")
     st(cfg.language, "database", d / "state" / "language.sqlite3"); st(cfg.voice, "episodic_database", str(d / "state" / "voice_episodes.sqlite3"))
     st(cfg.voice, "stt_enabled", False); st(cfg.voice, "tts_enabled", False); st(cfg.behavior, "save_every_seconds", 1e12)
+    for s, d2 in (overrides or {}).items():
+        for k, v in d2.items(): st(getattr(cfg, s), k, v)
     DB.Connectome = type("C", (), {"load": staticmethod(lambda _d: load_connectome(variant, wseed))})
     np.random.seed(seed); random.seed(seed)
     me = Member(999, "Mucha", True); g = Guild(1, me, nch); c = Sim(cfg); c._me = me; c._g = [g]; g.client = c; c.random = random.Random(seed)
