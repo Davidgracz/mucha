@@ -280,6 +280,8 @@ class MuchaClient(discord.Client):
         self._stt_inference_lock = asyncio.Lock()
         self._stt_pending = 0
         self._last_tts_trace: dict[int, SentTrace] = {}
+        self._speech_quiet_since: dict[int, float] = {}
+        self._speech_fatigue: dict[int, tuple[float, float]] = {}
         self._last_tts_audience: dict[int, set[int]] = {}
         self._stt_debug: dict = {
             "enabled": bool(cfg.voice.stt_enabled),
@@ -3705,10 +3707,44 @@ class MuchaClient(discord.Client):
             asyncio.create_task(self._warm_stt_model())
         await self._update_presence()
 
+    def _speech_drive(self, guild_id: int, members, now: float | None = None) -> float:
+        """Sensory drive to speak: grows with silence, falls with recent talking.
+
+        The simulated hour behind the defaults: without it the network can lock
+        into a state where "speak" silences itself for hours; with the drive
+        alone it can lock into talking every few seconds.
+        """
+        now = time.monotonic() if now is None else now
+        if all(member.bot for member in members):
+            self._speech_quiet_since.pop(guild_id, None)
+            return 0.0
+        voice = self.cfg.voice
+        since = self._speech_quiet_since.setdefault(guild_id, now)
+        ramp = max(1.0, float(voice.speech_drive_ramp_seconds))
+        count, at = self._speech_fatigue.get(guild_id, (0.0, now))
+        fatigue = count * 0.5 ** ((now - at) / 60.0)
+        return (
+            float(voice.speech_drive_magnitude) * min(1.0, (now - since) / ramp)
+            - float(voice.speech_fatigue_magnitude) * min(1.0, fatigue / 3.0)
+        )
+
+    def _note_speech(self, guild_id: int, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        count, at = self._speech_fatigue.get(guild_id, (0.0, now))
+        self._speech_fatigue[guild_id] = (
+            count * 0.5 ** ((now - at) / 60.0) + 1.0, now
+        )
+        self._speech_quiet_since[guild_id] = now
+
     async def close(self) -> None:
         try:
-            if self.stt_segment_loop.is_running():
-                self.stt_segment_loop.cancel()
+            # Pętle nie mogą sięgać do pamięci, którą zaraz zamykamy.
+            for loop in (
+                self.idle_loop, self.console_loop, self.presence_loop,
+                self.stt_segment_loop, self.tts_loop, self.random_audio_loop,
+                self.voice_loop,
+            ):
+                loop.cancel()
             with self._stt_buffer_lock:
                 self._stt_buffers.clear()
             if self.minecraft is not None:
@@ -5847,6 +5883,11 @@ class MuchaClient(discord.Client):
                 0.18,
                 64,
             )
+            drive = self._speech_drive(guild.id, vc.channel.members)
+            if drive:
+                self.brain.inject_action_guided_sensory(
+                    "speak", "voice:speech-drive", drive
+                )
             for user_id, affinity in disliked.items():
                 self._inject_social_aversion(user_id, affinity)
             self.brain.step(4 if disliked else 1)
@@ -5928,6 +5969,7 @@ class MuchaClient(discord.Client):
                 source,
                 "tts",
             )
+            self._note_speech(guild.id)
             self._last_tts_trace[guild.id] = SentTrace(
                 trigrams=trigrams,
                 created=time.monotonic(),

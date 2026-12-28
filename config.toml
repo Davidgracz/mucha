@@ -123,6 +123,11 @@ tts_piper_model = "voices/pl_PL-gosia-medium.onnx"
 tts_piper_length_scale = 1.0
 tts_voice_name = "pl"
 tts_max_chars = 180
+# Potrzeba mówienia rośnie z ciszą, gdy ktoś jest na kanale, a zmęczenie rośnie
+# z każdą wypowiedzią. To tylko bodźce, o odezwaniu się decyduje sieć. 0 wyłącza.
+speech_drive_magnitude = 2.0
+speech_drive_ramp_seconds = 120
+speech_fatigue_magnitude = 3.0
 stt_enabled = true
 stt_model = "base"
 stt_language = "pl"
