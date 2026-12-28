@@ -95,6 +95,8 @@ def main():
         stare = N.miara
         for roznica, znaczace in ((0.5, True), (0.0, False)):
             e = tmp / f"e{znaczace}"; N.przygotuj(e, bloki=20); R = random.Random(1)
+            # stały plan: przy losowym test z założenia zawodziłby w ok. 5% uruchomień
+            N.write(e / "NIE_OTWIERAC_plan.json", [dict(siec=x, ziarno=0) for x in ["real", "shuf_class"] * 10])
             for i, p in enumerate(N.read(e / "NIE_OTWIERAC_plan.json")):
                 (e / "bloki" / f"{i + 1:02d}").mkdir(); N.write(e / "bloki" / f"{i + 1:02d}" / "koniec.json", dict(powod="czas"))
             plan = N.read(e / "NIE_OTWIERAC_plan.json")
