@@ -910,7 +910,7 @@ Test: `python tests/decision_log_test.py`
 
 ## Most do Minecrafta
 
-Lokalne połączenie dla moda NeoForge 1.21.1. Mod jest opisany w `minecraft/README.md`, a plan w `minecraft/PLAN.md`. Most na razie tylko utrzymuje połączenie: Mucha nie wysyła jeszcze poleceń do gry i nic z gry do niej nie trafia.
+Lokalne połączenie dla moda NeoForge 1.21.1. Mod jest opisany w `minecraft/README.md`, a plan w `minecraft/PLAN.md`. Mucha widzi, co dzieje się wokół niej w grze, jej sieć wybiera, co robić, a czat działa w obie strony.
 
 Domyślnie jest wyłączony. Żeby go włączyć:
 
@@ -929,4 +929,6 @@ enabled = true
 
 Most słucha tylko na `127.0.0.1:8766`, więc serwer Minecraft musi działać na tej samej maszynie. Bez tokena (co najmniej 16 znaków) nie wystartuje, a reszta bota działa normalnie. Opis protokołu jest na początku `mucha/minecraft_bridge.py`.
 
-Test: `python tests/minecraft_bridge_test.py`
+Mucha uczy się słów także z publicznego czatu w grze. Siłę bodźców z gry ustawiają stałe na początku `mucha/minecraft_mind.py`.
+
+Testy: `python tests/minecraft_bridge_test.py` i `python tests/minecraft_mind_test.py`

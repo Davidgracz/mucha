@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -38,6 +39,9 @@ public final class Mucha {
         NeoForge.EVENT_BUS.addListener(MuchaServer::onStarted);
         NeoForge.EVENT_BUS.addListener(MuchaServer::onStopping);
         NeoForge.EVENT_BUS.addListener(MuchaServer::onTick);
+        // Na końcu, żeby Mucha nie słyszała wiadomości zablokowanych przez inne mody.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, MuchaServer::onChat);
+        NeoForge.EVENT_BUS.addListener(MuchaServer::onLogin);
         NeoForge.EVENT_BUS.addListener(MuchaCommand::register);
     }
 }

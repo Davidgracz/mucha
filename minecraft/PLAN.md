@@ -1,6 +1,6 @@
 # Plan: Mucha w Minecrafcie
 
-Stan na 28.12.2026: plan przyjęty, etapy 1 i 2 gotowe. Branch `minecraft-mod`.
+Stan na 28.12.2026: plan przyjęty, etapy 1, 2 i 3 gotowe. Branch `minecraft-mod`.
 
 ## Cel
 
@@ -22,6 +22,7 @@ Discord ──► Mucha (Python, mózg) ◄── WebSocket 127.0.0.1 ──► 
 | Decyzja | Jak zapada w connectome |
 |---|---|
 | Do kogo lub dokąd lecieć, siąść, zostać, uciec | `choose_option`: każdy gracz i miejsce w pobliżu to osobna opcja |
+| Dokąd uciekać i czy zmienić zdanie w locie | też `choose_option` |
 | Czy się odezwać | `speak` musi przekroczyć próg i wygrać ze `stay`, jak na Discordzie |
 | Co powiedzieć | ten sam generator języka i `choose_token` |
 
@@ -45,7 +46,7 @@ Każdy kończy się czymś, co da się sprawdzić.
 
 1. ✅ **Most w Pythonie.** `mucha/minecraft_bridge.py` i sekcja `[minecraft]` w konfiguracji, domyślnie wyłączona. Gotowe, gdy test z udawanym serwerem przechodzi: zły token jest odrzucany, zerwane połączenie nie psuje Discorda, a przy wyłączonej opcji Mucha działa jak dotąd.
 2. ✅ **Mucha w grze.** Projekt moda w `minecraft/`, model, latanie, siadanie, sen bez połączenia. Gotowe, gdy lata na lokalnym serwerze testowym i przechodzą testy GameTest.
-3. **Zmysły i decyzje.** Bodźce z gry, wybór celu, czat w obie strony, wpisy w dzienniku decyzji. Gotowe, gdy test potwierdzi, że martwa sieć nie wybiera niczego.
+3. ✅ **Zmysły i decyzje.** Bodźce z gry, wybór celu, czat w obie strony, wpisy w dzienniku decyzji. Gotowe, gdy test potwierdzi, że martwa sieć nie wybiera niczego.
 4. **Uczenie.** Karmienie, głaskanie, uderzenia i łączenie kont. Gotowe, gdy nagroda z gry zmienia sympatię tej samej osoby na Discordzie.
 5. **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS.
 

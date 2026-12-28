@@ -25,7 +25,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 /** Zdjęcia muchy bez udziału człowieka: gradlew runZdjecia. Wynik: run/zdjecia/screenshots. */
 @EventBusSubscriber(modid = Mucha.ID, value = Dist.CLIENT)
 final class Photos {
-    private static final String[] SCENES = {"lata", "siedzi", "spi"};
+    private static final String[] SCENES = {"lata", "siedzi", "spi", "mowi"};
     private static final int WAIT_TICKS = 60;
 
     private static boolean creating;
@@ -55,6 +55,8 @@ final class Photos {
             return;
         }
         String name = SCENES[scene];
+        game.options.hideGui = !name.equals("mowi"); // bez interfejsu nie widać też dymka
+        game.options.fov().set(name.equals("mowi") ? 50 : 30);
         MinecraftServer server = game.getSingleplayerServer();
         server.execute(() -> pose(server, name));
     }
@@ -93,8 +95,9 @@ final class Photos {
         fly.setAwake(!name.equals("spi"));
         if (name.equals("siedzi")) fly.land();
         level.addFreshEntity(fly);
+        if (name.equals("mowi")) fly.speak("no siema, co tam u was? gramy dzisiaj w coś, czy znowu tylko kopiecie dziury w ziemi");
 
         player.teleportTo(level, 2.1, ground, 2.6, 0.0F, 0.0F);
-        player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(0.5, flying ? where.y + 0.15 : ground + 0.15, 0.5));
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(0.5, flying ? where.y + 0.15 : ground + (name.equals("mowi") ? 0.9 : 0.15), 0.5));
     }
 }

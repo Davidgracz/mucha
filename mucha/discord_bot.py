@@ -48,6 +48,7 @@ from .decision_log import DecisionLog, run_info
 from .live_feed import LiveFeed
 from .episodic import VoiceEpisodicMemory
 from .minecraft_bridge import MinecraftBridge
+from .minecraft_mind import MinecraftMind
 from .language import OnlineLanguage
 from .web_ui import WebDashboard
 
@@ -353,10 +354,13 @@ class MuchaClient(discord.Client):
             config_updater=self._dashboard_update_config,
         )
         self.minecraft: MinecraftBridge | None = None
+        self.minecraft_mind: MinecraftMind | None = None
         if cfg.minecraft.enabled:
+            self.minecraft_mind = MinecraftMind(self)
             self.minecraft = MinecraftBridge(
                 port=cfg.minecraft.port,
                 token_env=cfg.minecraft.token_env,
+                on_message=self.minecraft_mind.receive,
             )
 
     def _dashboard_config_snapshot(self) -> dict:
@@ -1127,6 +1131,8 @@ class MuchaClient(discord.Client):
             member = guild.get_member(discord_id)
             if member is not None:
                 return member.display_name
+        if self.minecraft_mind is not None:
+            return self.minecraft_mind.name(discord_id)
         return None
 
     async def _live_dashboard_snapshot(self, since: int) -> dict:
@@ -1153,6 +1159,9 @@ class MuchaClient(discord.Client):
             snap["scores"] = self.brain.action_scores()
         snap["speak_threshold"] = float(self.cfg.behavior.speak_threshold)
         snap["paused"] = self.paused
+        snap["minecraft"] = (
+            self.minecraft_mind.status() if self.minecraft_mind is not None else None
+        )
         return snap
 
     def _record_reward(
@@ -3703,7 +3712,8 @@ class MuchaClient(discord.Client):
             if self.cfg.voice.tts_enabled:
                 self.tts_loop.start()
         if self.minecraft is not None:
-            await self.minecraft.start()
+            if await self.minecraft.start():
+                self.minecraft_mind.start()
 
     async def on_ready(self):
         m = self.connectome.metadata
@@ -3790,6 +3800,7 @@ class MuchaClient(discord.Client):
             with self._stt_buffer_lock:
                 self._stt_buffers.clear()
             if self.minecraft is not None:
+                await self.minecraft_mind.stop()
                 await self.minecraft.stop()
             await self.web_ui.stop()
             self.console_ui.stop()
@@ -6072,6 +6083,8 @@ class MuchaClient(discord.Client):
             })
 
             self.live.talk("mowi", text_out, where=channel_name)
+            if self.minecraft is not None:  # dymek nad Muchą w grze
+                await self.minecraft.send("bubble", text=text_out)
             self._last_brain_event = (
                 f"TTS • {guild.name} • {channel_name}"
             )

@@ -1,1 +1,4 @@
-{ "entity.mucha.mucha": "Mucha" }
+{
+  "entity.mucha.mucha": "Mucha",
+  "mucha.uczy_sie": "Na tym serwerze jest Mucha. Czyta publiczny czat w grze i uczy się z niego słów, których używa też na Discordzie. Nie pisz na nim nic prywatnego. Szeptów (/msg) nie widzi."
+}

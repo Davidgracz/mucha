@@ -5,6 +5,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
@@ -36,6 +38,9 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
 
     private static final EntityDataAccessor<Boolean> SLEEPING =
         SynchedEntityData.defineId(FlyBody.class, EntityDataSerializers.BOOLEAN);
+    /** Tekst w dymku nad Muchą, pusty bez dymka. */
+    private static final EntityDataAccessor<String> SPEECH =
+        SynchedEntityData.defineId(FlyBody.class, EntityDataSerializers.STRING);
     private static final double ARRIVED = 0.8;
     private static final double DIRECT = 1.5;
     private static final int REPATH_TICKS = 10;
@@ -57,6 +62,9 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private double closest;
     private int nextPathTick;
     private int nextPerchTick;
+    private int speechTicks;
+    /** Skąd przyszło ostatnie uderzenie, dopóki mózg się o nim nie dowie. */
+    @Nullable private Vec3 hurtFrom;
 
     public FlyBody(EntityType<? extends FlyBody> type, Level level) {
         super(type, level);
@@ -113,6 +121,40 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         return order;
     }
 
+    /** Czy jest w drodze. */
+    boolean isBusy() {
+        return order == Order.FLY || order == Order.LAND && !onGround();
+    }
+
+    // ---- mowa i ból --------------------------------------------------------
+
+    void speak(String text) {
+        entityData.set(SPEECH, text);
+        speechTicks = 60 + 2 * text.length();
+    }
+
+    public String speech() {
+        return entityData.get(SPEECH);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && !level().isClientSide) {
+            Entity attacker = source.getEntity();
+            hurtFrom = attacker != null ? attacker.position() : position();
+            MuchaServer.onHurt(this);
+        }
+        return hurt;
+    }
+
+    /** Miejsce napastnika (albo własne, np. przy ogniu). Każde uderzenie zgłaszane jest raz. */
+    @Nullable Vec3 takeHurt() {
+        Vec3 from = hurtFrom;
+        hurtFrom = null;
+        return from;
+    }
+
     // ---- sen ---------------------------------------------------------------
 
     /** Czy mózg jest połączony. Obudzona mucha czeka na polecenie, nie wraca do starego. */
@@ -150,6 +192,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (speechTicks > 0 && --speechTicks == 0) entityData.set(SPEECH, "");
         if (isInWater() || isInLava()) {
             Vec3 motion = getDeltaMovement();
             setDeltaMovement(motion.x, 0.15, motion.z);
@@ -312,6 +355,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(SLEEPING, false);
+        builder.define(SPEECH, "");
     }
 
     @Override

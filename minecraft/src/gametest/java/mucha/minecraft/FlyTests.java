@@ -13,11 +13,20 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -216,9 +225,134 @@ public final class FlyTests {
         source.getServer().getCommands().performPrefixedCommand(source.withSuppressedOutput(), "mucha " + text);
     }
 
+    // ---- zmysły i polecenia ------------------------------------------------
+
+    /** Udawany gracz widzi go cały serwer, więc testy z nim idą osobno i po sobie sprzątają. */
+    private static ServerPlayer player(GameTestHelper helper, double x, double y, double z) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 where = at(helper, x, y, z);
+        player.moveTo(where.x, where.y, where.z, 0.0F, 0.0F);
+        return player;
+    }
+
+    private static void leave(ServerPlayer player) {
+        player.server.getPlayerList().remove(player);
+    }
+
+    private static JsonObject order(String type, String key, String value) {
+        JsonObject order = new JsonObject();
+        order.addProperty("type", type);
+        order.addProperty(key, value);
+        return order;
+    }
+
+    @GameTest(template = ROOM, batch = ALONE + "_4")
+    public static void zmysly_opisuja_otoczenie(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 2.5, 5.5, true);
+        JsonObject empty = Senses.of(fly);
+        helper.assertTrue(empty.getAsJsonArray("players").isEmpty() && empty.getAsJsonArray("places").isEmpty(), "bez graczy nie ma dokąd lecieć");
+
+        ServerPlayer player = player(helper, 5.5, 1.0, 8.5);
+        JsonObject calm = Senses.of(fly);
+        JsonObject seen = calm.getAsJsonArray("players").get(0).getAsJsonObject();
+        helper.assertTrue(seen.get("id").getAsString().equals(player.getUUID().toString()), "nie ten gracz");
+        helper.assertTrue(Math.abs(seen.get("distance").getAsDouble() - player.distanceTo(fly)) < 0.01, "zła odległość");
+        helper.assertFalse(seen.get("food").getAsBoolean(), "czuje jedzenie, którego nie ma");
+        helper.assertTrue(calm.getAsJsonArray("threats").isEmpty() && !calm.get("hurt").getAsBoolean(), "boi się bez powodu");
+        helper.assertTrue(calm.getAsJsonArray("places").size() >= 4, "za mało miejsc: " + calm.get("places"));
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, Items.APPLE.getDefaultInstance());
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        zombie.setNoAi(true);
+        zombie.moveTo(at(helper, 2.5, 1.0, 5.5));
+        helper.getLevel().addFreshEntity(zombie);
+        helper.setBlock(new BlockPos(8, 1 + FLOOR, 5), Blocks.FIRE);
+        fly.hurt(fly.damageSources().mobAttack(zombie), 1.0F);
+        JsonObject bad = Senses.of(fly);
+        helper.assertTrue(bad.getAsJsonArray("players").get(0).getAsJsonObject().get("food").getAsBoolean(), "nie czuje jabłka");
+        helper.assertTrue(bad.get("hurt").getAsBoolean(), "nie czuje uderzenia");
+        String threats = bad.get("threats").toString();
+        for (String kind : new String[] {"monster", "fire", "attacker"}) helper.assertTrue(threats.contains(kind), "brak " + kind + ": " + threats);
+        helper.assertFalse(Senses.of(fly).get("hurt").getAsBoolean(), "jedno uderzenie zgłoszone dwa razy");
+
+        player.setInvisible(true);
+        helper.assertTrue(Senses.of(fly).getAsJsonArray("players").isEmpty(), "widzi niewidzialnego");
+        zombie.discard();
+        leave(player);
+        helper.succeed();
+    }
+
+    /** Każde oferowane miejsce jest wolne i osiągalne, a za ścianę żadne nie prowadzi. */
+    @GameTest(template = ROOM, batch = ALONE + "_5", timeoutTicks = 1200)
+    public static void miejsca_sa_osiagalne(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 5.5, 1.0, 5.5);
+        FlyBody fly = fly(helper, 5.5, 3.5, 5.5, true);
+        AABB room = new AABB(at(helper, 1.0, 1.0, 1.0), at(helper, 10.0, 8.0, 10.0));
+        for (int[] wall : new int[][] {{0, 0, 10, 0}, {0, 10, 10, 10}, {0, 0, 0, 10}, {10, 0, 10, 10}}) {
+            fill(helper, wall[0], 1, wall[1], wall[2], 7, wall[3], Blocks.STONE);
+        }
+        fill(helper, 0, 8, 0, 10, 8, 10, Blocks.STONE);
+        var places = Senses.of(fly).getAsJsonArray("places");
+        helper.assertTrue(places.size() == 8, "miejsc: " + places.size());
+        int[] next = {0};
+        for (var row : places) {
+            Vec3 where = point(row.getAsJsonObject());
+            helper.assertTrue(room.contains(where), "za ścianą: " + helper.relativeVec(where));
+        }
+        helper.startSequence().thenWaitUntil(() -> {
+            if (fly.order() == FlyBody.Order.STAY) {
+                if (next[0] > 0) {
+                    Vec3 goal = point(places.get(next[0] - 1).getAsJsonObject());
+                    if (fly.position().distanceTo(goal) > 1.5) next[0] = 100; // odpuściła
+                }
+                if (next[0] < 8) fly.flyTo(point(places.get(next[0]++).getAsJsonObject()));
+                else next[0]++;
+            }
+            helper.assertTrue(next[0] > 8, "miejsce " + next[0]);
+        }).thenExecute(() -> {
+            leave(player);
+            helper.assertTrue(next[0] < 100, "nie doleciała do oferowanego miejsca");
+        }).thenSucceed();
+    }
+
+    private static Vec3 point(JsonObject row) {
+        return new Vec3(row.get("x").getAsDouble(), row.get("y").getAsDouble(), row.get("z").getAsDouble());
+    }
+
+    @GameTest(template = ROOM, batch = ALONE + "_6", timeoutTicks = 600)
+    public static void podlatuje_do_gracza_i_mowi(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 1.5, 3.0, 1.5, true);
+        helper.assertFalse(MuchaServer.obey(fly, order("approach", "player", new UUID(1, 2).toString())), "leci do nikogo");
+        ServerPlayer player = player(helper, 8.5, 1.0, 8.5);
+        helper.assertTrue(MuchaServer.obey(fly, order("approach", "player", player.getUUID().toString())), "nie chce lecieć");
+        helper.assertFalse(MuchaServer.obey(fly, order("say", "text", " \n ")), "powiedziała nic");
+        helper.assertTrue(MuchaServer.obey(fly, order("bubble", "text", "no \u00a7csiema\n" + "a".repeat(400))), "nie mówi");
+        helper.assertTrue(fly.speech().startsWith("no csiema") && fly.speech().length() == 256, "zły dymek: " + fly.speech());
+        helper.assertTrue(MuchaServer.obey(fly, order("say", "text", "siema")) && fly.speech().equals("siema"), "zły dymek");
+        helper.startSequence()
+            .thenWaitUntil(() -> helper.assertTrue(fly.order() == FlyBody.Order.STAY, "leci"))
+            .thenExecute(() -> {
+                leave(player);
+                helper.assertTrue(fly.position().distanceTo(player.getEyePosition()) < 2.6, "nie doleciała do gracza");
+            })
+            .thenWaitUntil(() -> helper.assertTrue(fly.speech().isEmpty(), "dymek nie znika"))
+            .thenSucceed();
+    }
+
+    @GameTest(template = ROOM, batch = ALONE + "_7")
+    public static void gracz_raz_dowiaduje_sie_o_nauce(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 5.5, 1.0, 5.5);
+        MuchaServer.Registered data = MuchaServer.data(player.server);
+        helper.assertFalse(data.tell(player.getUUID()), "nie powiedziano przy wejściu");
+        var registries = helper.getLevel().registryAccess();
+        helper.assertFalse(MuchaServer.Registered.load(data.save(new CompoundTag(), registries), registries).tell(player.getUUID()), "zapomniano po restarcie");
+        leave(player);
+        helper.succeed();
+    }
+
     /**
      * Prawdziwy most Muchy po drugiej stronie, uruchamia go test_moda.py. Etap zapisany w pliku mówi
-     * Pythonowi, co teraz wysłać. Bez zmiennej MUCHA_TEST_PLIK test nic nie sprawdza.
+     * Pythonowi, co teraz wysłać. Od etapu 5 decyduje już prawdziwy mózg Muchy. Bez zmiennej MUCHA_TEST_PLIK test nic nie sprawdza.
      */
     @GameTest(template = ROOM, batch = ALONE + "_2", timeoutTicks = 10_000_000)
     public static void prawdziwy_most(GameTestHelper helper) {
@@ -230,8 +364,9 @@ public final class FlyTests {
         }
         FlyBody fly = MuchaServer.summon(helper.getLevel(), at(helper, 3.5, 3.0, 3.5));
         Vec3 target = at(helper, 8.5, 5.0, 8.5);
-        long deadline = System.nanoTime() + 40_000_000_000L; // ten serwer liczy ticki szybciej niż zegar
+        long deadline = System.nanoTime() + 90_000_000_000L; // ten serwer liczy ticki szybciej niż zegar
         int[] stage = {0};
+        ServerPlayer[] player = {null};
         helper.startSequence().thenWaitUntil(() -> {
             if (System.nanoTime() > deadline) return;
             boolean done = switch (stage[0]) {
@@ -240,13 +375,24 @@ public final class FlyTests {
                 case 2 -> fly.onGround() && !fly.isAsleep();
                 case 3 -> fly.isAsleep() && fly.onGround() && !MuchaServer.connected();
                 case 4 -> fly.isAwake() && !fly.isAsleep();
+                // Mózg widzi gracza i sam każe lecieć, potem słyszy czat i odpowiada.
+                case 5 -> {
+                    if (player[0] == null) player[0] = player(helper, 5.5, 1.0, 5.5);
+                    yield fly.order() == FlyBody.Order.FLY;
+                }
+                case 6 -> {
+                    NeoForge.EVENT_BUS.post(new ServerChatEvent(player[0], "mucha zyrafka", Component.literal("mucha zyrafka")));
+                    yield true;
+                }
+                case 7 -> !fly.speech().isEmpty();
                 default -> false;
             };
             if (done) write(Path.of(file), ++stage[0], target);
-            helper.assertTrue(stage[0] == 5, "etap " + stage[0]);
+            helper.assertTrue(stage[0] == 8, "etap " + stage[0]);
         }).thenExecute(() -> {
             forget(helper, fly);
-            helper.assertTrue(stage[0] == 5, "40 s bez końca, etap " + stage[0]);
+            if (player[0] != null) leave(player[0]);
+            helper.assertTrue(stage[0] == 8, "90 s bez końca, etap " + stage[0]);
         }).thenSucceed();
     }
 

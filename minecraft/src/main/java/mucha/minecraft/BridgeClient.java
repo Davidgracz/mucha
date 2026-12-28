@@ -11,6 +11,7 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
@@ -31,6 +32,7 @@ final class BridgeClient {
     private static final int CLOSE_REPLACED = 4002;
     private static final int MAX_MESSAGE_CHARS = 64 * 1024;
     private static final int MAX_WAITING = 256;
+    private static final int MAX_UNSENT = 32;
     private static final long FIRST_RETRY_SECONDS = 1;
     private static final long MAX_RETRY_SECONDS = 30;
     /** Po odmowie samo ponawianie nic nie da, trzeba poprawić ustawienia. */
@@ -84,6 +86,26 @@ final class BridgeClient {
     /** Następna wiadomość od Muchy albo null. */
     @Nullable JsonObject poll() {
         return received.poll();
+    }
+
+    /** Wysyła w tle, w kolejności. Bez połączenia albo przy zatorze wiadomość przepada. */
+    synchronized void send(JsonObject message) {
+        Session current = session;
+        if (!connected || current == null || current.socket == null || current.unsent >= MAX_UNSENT) return;
+        String text = message.toString();
+        WebSocket socket = current.socket;
+        current.unsent++;
+        // WebSocket przyjmuje następny tekst dopiero po wysłaniu poprzedniego.
+        current.sending = current.sending
+            .thenCompose(done -> socket.sendText(text, true))
+            .handle((done, error) -> {
+                sent(current);
+                return null;
+            });
+    }
+
+    private synchronized void sent(Session source) {
+        source.unsent--;
     }
 
     private synchronized void connect() {
@@ -160,6 +182,8 @@ final class BridgeClient {
     private final class Session implements WebSocket.Listener {
         private final StringBuilder partial = new StringBuilder();
         @Nullable private volatile WebSocket socket;
+        private CompletableFuture<?> sending = CompletableFuture.completedFuture(null);
+        private int unsent;
 
         @Override
         public void onOpen(WebSocket opened) {
@@ -169,7 +193,7 @@ final class BridgeClient {
             hello.addProperty("type", "hello");
             hello.addProperty("protocol", PROTOCOL);
             hello.addProperty("mod", modVersion);
-            opened.sendText(hello.toString(), true);
+            sending = opened.sendText(hello.toString(), true);
             opened.request(1);
         }
 

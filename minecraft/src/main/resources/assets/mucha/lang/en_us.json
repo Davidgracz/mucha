@@ -1,1 +1,4 @@
-{ "entity.mucha.mucha": "Mucha" }
+{
+  "entity.mucha.mucha": "Mucha",
+  "mucha.uczy_sie": "Mucha the fly lives on this server. It reads public game chat and learns words from it, which it also uses on Discord. Do not post anything private there. It cannot see whispers (/msg)."
+}

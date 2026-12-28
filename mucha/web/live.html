@@ -15,7 +15,7 @@
 
 <script>
 const KINDS={czyta:"czyta",slyszy:"słyszy",pisze:"pisze",mowi:"mówi",reaguje:"reaguje"};
-const GROUPS={czat:"Czat",glos:"Głos ludzi",ludzie:"Ludzie",potrzeby:"Potrzeby",strach:"Strach",nagrody:"Nagrody i kary",inne:"Inne"};
+const GROUPS={czat:"Czat",glos:"Głos ludzi",ludzie:"Ludzie",potrzeby:"Potrzeby",gra:"Minecraft",strach:"Strach",nagrody:"Nagrody i kary",inne:"Inne"};
 let run="",seq=0,talk=[],stimuli=[],kind="",last={};
 const hms=t=>new Date(num(t)*1000).toLocaleTimeString("pl-PL");
 function speech(){
@@ -27,7 +27,7 @@ function speech(){
 function strip(){
  const N=30,end=Math.floor(num(last.now)/60),sum={};
  for(const b of stimuli){const i=N-1-(end-Math.floor(b.t/60));if(i<0)continue;for(const x of b.items)if(x.group!=="tlo"){(sum[x.group]??=Array(N).fill(0))[i]+=Math.abs(x.sum)}}
- put("strip",Object.entries(GROUPS).filter(([g])=>g!=="inne"||sum[g]).map(([g,n])=>{const v=sum[g]||Array(N).fill(0),top=Math.max(...v,1e-9);
+ put("strip",Object.entries(GROUPS).filter(([g])=>!["inne","gra"].includes(g)||sum[g]).map(([g,n])=>{const v=sum[g]||Array(N).fill(0),top=Math.max(...v,1e-9);
   return '<div style="display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:7px"><span style="font-size:13.5px">'+n+'</span><div role="img" aria-label="'+n+': '+(sum[g]?"były bodźce":"brak bodźców")+'" style="display:grid;grid-template-columns:repeat('+N+',minmax(0,1fr));gap:2px">'+v.map((q,i)=>'<i title="'+clock((end-N+1+i)*60)+' — siła '+f(q,1)+'" style="height:18px;border-radius:2px;background:color-mix(in srgb,var(--ink) '+Math.round(q?18+72*q/top:0)+'%,var(--sunken))"></i>').join("")+'</div></div>'}).join(""));
 }
 function history(){
@@ -42,7 +42,7 @@ function render(d){
  const v=(d.voice||[])[0],s=d.scores||{},heard=[...talk].reverse().find(x=>x.kind==="czyta"||x.kind==="slyszy");
  put("alerts",d.paused?'<div class="alert">Mucha jest wstrzymana.</div>':"");
  put("say",d.speaking?"Mówi teraz: „"+esc(d.speaking)+"”":v?"Siedzi na kanale "+esc(v.channel):"Jest poza kanałami głosowymi");
- put("why",(v?(v.people?(/osoby$/.test(people(v.people))?"Są z nią ":"Jest z nią ")+people(v.people)+". ":"Nie ma z nią nikogo. "):"")+"Chęć mówienia "+f(s.speak)+" przy progu "+f(d.speak_threshold)+", chęć milczenia "+f(s.stay)+"."+(heard?" Ostatnio "+(heard.kind==="czyta"?"przeczytała":"usłyszała")+": „"+esc(heard.text.slice(0,120))+"”.":""));
+ put("why",(v?(v.people?(/osoby$/.test(people(v.people))?"Są z nią ":"Jest z nią ")+people(v.people)+". ":"Nie ma z nią nikogo. "):"")+"Chęć mówienia "+f(s.speak)+" przy progu "+f(d.speak_threshold)+", chęć milczenia "+f(s.stay)+"."+(d.minecraft?" W Minecrafcie "+(d.minecraft.players?"widzi graczy: "+num(d.minecraft.players):"nie widzi nikogo")+(d.minecraft.choice?", ostatni wybór: "+esc(d.minecraft.choice):"")+".":"")+(heard?" Ostatnio "+(heard.kind==="czyta"?"przeczytała":"usłyszała")+": „"+esc(heard.text.slice(0,120))+"”.":""));
  speech();strip();history();
 }
 $("background").onchange=history;

@@ -10,7 +10,8 @@ zatrzymuje bota.
 Protokół (JSON, pole "type" w każdej wiadomości):
   mod -> Mucha   {"type": "hello", "protocol": 1, "mod": "0.1.0"}   pierwsza
   Mucha -> mod   {"type": "welcome", "protocol": 1}
-  potem dowolnie w obie strony; nieznany typ odbiorca ignoruje
+  potem dowolnie w obie strony; nieznany typ odbiorca ignoruje.
+  Treść wiadomości opisują minecraft_mind.py i minecraft/README.md.
 """
 
 from __future__ import annotations
