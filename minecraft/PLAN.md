@@ -1,6 +1,6 @@
 # Plan: Mucha w Minecrafcie
 
-Stan na 28.12.2026: plan przyjęty, etapy 1–4 gotowe. Branch `minecraft-mod`.
+Stan na 28.12.2026: plan przyjęty, wszystkie etapy (1–5) gotowe. Branch `minecraft-mod`.
 
 ## Cel
 
@@ -48,15 +48,28 @@ Każdy kończy się czymś, co da się sprawdzić.
 2. ✅ **Mucha w grze.** Projekt moda w `minecraft/`, model, latanie, siadanie, sen bez połączenia. Gotowe, gdy lata na lokalnym serwerze testowym i przechodzą testy GameTest.
 3. ✅ **Zmysły i decyzje.** Bodźce z gry, wybór celu, czat w obie strony, wpisy w dzienniku decyzji. Gotowe, gdy test potwierdzi, że martwa sieć nie wybiera niczego.
 4. ✅ **Uczenie.** Karmienie, głaskanie, uderzenia, łączenie kont i odradzanie po śmierci. Gotowe, gdy nagroda z gry zmienia sympatię tej samej osoby na Discordzie.
-5. **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS.
+5. ✅ **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS. Wynik jest w „Pomiar na VPS”.
 
 Pierwsza wersja do zabawy jest po etapie 3.
+
+## Pomiar na VPS
+
+28.12.2026, serwer z paczką modów (m.in. Create), jeden gracz, Mucha w grze i jednocześnie na Discordzie. VPS: 6 rdzeni, 12 GB pamięci.
+
+| Co | Wynik |
+|---|---|
+| Płynność gry | 20 TPS, 18–21 ms na tick (granica to 50 ms) |
+| Procesor, minuta gry | gra średnio 67% jednego rdzenia (najwięcej 106%), bot 38% (najwięcej 69%) |
+| Wolna pamięć | 7,6 GB |
+| Odstęp decyzji ruchu | mediana 3,02 s, czyli bot nadąża |
+
+To krótka próba z jedną osobą. Przy kilku graczach trzeba zmierzyć jeszcze raz.
 
 ## Na co uważać
 
 - **Tylko jedna Mucha naraz.** Przed startem na VPS trzeba wyłączyć tę na komputerze, bo używają tego samego konta bota i osobnych kopii pamięci. Przenosimy najnowszy `state/`, po zrobieniu kopii `tools/snapshot_state.py`.
-- **Obciążenie VPS.** Na Twoim komputerze jeden wybór na procesorze zajmuje ok. 21 ms. VPS może być wolniejszy, a serwer Minecraft też potrzebuje procesora i pamięci. Zaczynamy od jednej decyzji co 3 sekundy i mierzymy. Parametry VPS są do ustalenia.
-- **Zapis przy zatrzymaniu.** `bot.py` nie obsługuje SIGTERM, więc `systemctl stop` może zgubić ostatnie zmiany w mózgu. Naprawiamy to w etapie 5.
+- **Obciążenie VPS.** Na Twoim komputerze jeden wybór na procesorze zajmuje ok. 21 ms. VPS może być wolniejszy, a serwer Minecraft też potrzebuje procesora i pamięci. Jest jedna decyzja co 3 sekundy, a wynik pomiaru jest wyżej.
+- **Zapis przy zatrzymaniu.** `bot.py` nie obsługuje SIGTERM, więc usługa zatrzymuje go przez SIGINT (`deploy/mucha.service`). Sprawdzone: mózg zapisuje się tuż przed zamknięciem.
 - **Badania.** Gotowe wyniki dotyczą mózgu niewyuczonego, więc mod ich nie zmienia. Zmiana kodu Muchy unieważnia jednak przygotowany folder `na-zywo`: na tym branchu program odmówi startu. Eksperyment uruchamiamy z `mucha-tpp`, gdzie jest zapisany kod sprzed moda (commit `c9e8e36`).
 - **Prywatność.** Mucha uczy się z czatu w grze, więc przy pierwszym wejściu gracz dostaje o tym informację. Dziennik decyzji nadal nie zapisuje treści ani nicków, a identyfikatory graczy zamienia na pseudonimy.
 

@@ -3,7 +3,7 @@
 Mod NeoForge 21.1.268 lub nowszy dla Minecrafta 1.21.1. Daje Musze z Discorda ciało w grze. Potrzebują go serwer i każdy gracz.
 
 **Co już działa:** Mucha widzi graczy, potwory, ogień, noc i deszcz, a jej sieć wybiera, co robić: podlecieć do kogoś, zwiedzać, usiąść, zostać albo uciec. Czyta publiczny czat i odpowiada na nim. Karmienie, głaskanie i uderzenia zmieniają jej stosunek do gracza, a po połączeniu kont także do tej samej osoby na Discordzie. Gdy bot nie działa, siada i zasypia.
-**Czego jeszcze nie ma:** gotowego serwera na VPS. To etap 5 w [PLAN.md](PLAN.md).
+Działa na VPS razem z botem. Wynik pomiaru obciążenia jest w [PLAN.md](PLAN.md).
 
 ## Budowanie
 
