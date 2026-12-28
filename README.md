@@ -846,6 +846,25 @@ Testy: `python tests/voice_fix_test.py`, `python tests/voice_leave_test.py`, `py
 
 Każde uruchomienie ma osobny log `state/logs/mucha-DATA-GODZINA.log`. Na początku zapisany jest commit, niezacommitowane pliki, wersje oraz sumy SHA-256 konfiguracji, manifestu connectome i stanu mózgu. Zatrzymanie: Ctrl+C w oknie, wtedy stan jest zapisywany.
 
+## Uruchamianie na VPS
+
+Mucha działa z `/opt/mucha` jako usługa `mucha` na osobnym koncie bez logowania. Usługa jest opisana w `deploy/mucha.service`, a `deploy/start_linux.sh` zapisuje na początku dziennika commit i sumy kontrolne.
+
+| Co | Komenda na VPS |
+|---|---|
+| stan | `systemctl status mucha` |
+| dziennik | `journalctl -u mucha -f` |
+| zatrzymanie z zapisem mózgu | `sudo systemctl stop mucha` |
+| uruchomienie | `sudo systemctl start mucha` |
+
+Panel nie jest wystawiony do internetu. Otwiera się przez tunel, potem w przeglądarce `http://127.0.0.1:8765`:
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\mucha_vps" -L 8765:127.0.0.1:8765 ubuntu@ADRES_VPS
+```
+
+**Mucha może działać tylko w jednym miejscu naraz.** Zanim uruchomisz ją na komputerze (`start_mucha.bat`), zatrzymaj usługę na VPS. Pamięć obu kopii jest osobna, więc nowszą trzeba najpierw przenieść.
+
 ## Zamrożona kopia do badań
 
 `.venv\Scripts\python.exe tools\snapshot_state.py NAZWA` robi kopię w `..\mucha-badania\DATA-GODZINA-NAZWA`, także gdy Mucha działa (zaraz po automatycznym zapisie stanu). Kopia zawiera stan mózgu, bazy, connectome, głos, ustawienia, kod z historią git, listę pakietów i `MANIFEST.json` z sumami SHA-256. Nie zawiera `.env`; model Whisper i `raw_flywire` mają tylko sumy kontrolne.

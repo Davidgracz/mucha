@@ -1,0 +1,28 @@
+[Unit]
+Description=Mucha, bot Discord sterowany connectome
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+User=mucha
+WorkingDirectory=/opt/mucha
+Environment=HOME=/opt/mucha
+ExecStart=/bin/sh /opt/mucha/deploy/start_linux.sh
+Restart=on-failure
+RestartSec=15
+
+# Zatrzymanie jak Ctrl+C: bot zamyka się sam i zapisuje mózg. SIGTERM by go uciął.
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=60
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/mucha
+
+[Install]
+WantedBy=multi-user.target
