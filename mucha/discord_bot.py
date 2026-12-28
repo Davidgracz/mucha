@@ -5358,11 +5358,19 @@ class MuchaClient(discord.Client):
             beam_size=max(1, int(self.cfg.voice.stt_beam_size)),
             vad_filter=True,
             condition_on_previous_text=False,
+            # Jedna próba zamiast sześciu: na szumie powtórki trwały ponad
+            # 10 s i zapychały kolejkę STT. Limit ucina zapętlony tekst.
+            temperature=0.0,
+            max_new_tokens=max(96, int(14 * audio.size / 16000)),
         )
+        # Zapętlony lub niepewny tekst to szum; nie może trafić do nauki języka.
+        # Progi są takie same jak domyślne w faster-whisper.
         text = " ".join(
             segment.text.strip()
             for segment in segments
             if segment.text.strip()
+            and segment.compression_ratio <= 2.4
+            and segment.avg_logprob >= -1.0
         ).strip()
         return (
             text,
