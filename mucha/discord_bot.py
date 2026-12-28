@@ -45,6 +45,7 @@ from .config import Config
 from .connectome import Connectome
 from .console_ui import ConsoleBrainUI
 from .decision_log import DecisionLog, run_info
+from .live_feed import LiveFeed
 from .episodic import VoiceEpisodicMemory
 from .minecraft_bridge import MinecraftBridge
 from .language import OnlineLanguage
@@ -148,6 +149,8 @@ class MuchaClient(discord.Client):
         self.cfg = cfg
         self.connectome = Connectome.load(cfg.brain.connectome_dir)
         self.brain = FlyBrain(self.connectome, cfg.brain)
+        self.live = LiveFeed()
+        self.live.attach(self.brain)
         self.decisions: DecisionLog | None = None
         if cfg.behavior.decision_log_enabled:
             self.decisions = DecisionLog(
@@ -333,6 +336,7 @@ class MuchaClient(discord.Client):
             connectome_provider=self._connectome_dashboard_snapshot,
             neuromap_provider=self._neuromap_dashboard_snapshot,
             association_provider=self._association_dashboard_snapshot,
+            live_provider=self._live_dashboard_snapshot,
             public_readonly_enabled=cfg.web_ui.public_readonly_enabled,
             service_unit=cfg.web_ui.service_unit,
             host=cfg.web_ui.host,
@@ -1113,6 +1117,44 @@ class MuchaClient(discord.Client):
         if len(self._action_history) > 80:
             del self._action_history[:-80]
 
+    def _discord_name(self, discord_id: int) -> str | None:
+        channel = self.get_channel(discord_id)
+        if channel is not None:
+            return f"#{getattr(channel, 'name', discord_id)}"
+        for guild in self.guilds:
+            if guild.id == discord_id:
+                return guild.name
+            member = guild.get_member(discord_id)
+            if member is not None:
+                return member.display_name
+        return None
+
+    async def _live_dashboard_snapshot(self, since: int) -> dict:
+        snap = self.live.snapshot(since, self._discord_name)
+        snap["voice"] = [
+            {
+                "guild": vc.guild.name,
+                "channel": getattr(vc.channel, "name", "voice"),
+                "people": sum(not m.bot for m in getattr(vc.channel, "members", ())),
+                "playing": vc.is_playing(),
+            }
+            for vc in self.voice_clients
+            if vc.is_connected() and vc.channel is not None
+        ]
+        label = str(self._audio_debug.get("label") or "")
+        snap["speaking"] = (
+            ""
+            if not any(row["playing"] for row in snap["voice"])
+            else str(self._audio_debug.get("text") or "")
+            if label in {"tts", "audiotest"}
+            else "(odtwarza nagranie)"
+        )
+        async with self._brain_lock:
+            snap["scores"] = self.brain.action_scores()
+        snap["speak_threshold"] = float(self.cfg.behavior.speak_threshold)
+        snap["paused"] = self.paused
+        return snap
+
     def _record_reward(
         self,
         amount: float,
@@ -1120,6 +1162,7 @@ class MuchaClient(discord.Client):
         source: str,
         guild: discord.Guild | None = None,
     ) -> None:
+        self.live.reward(float(amount), str(source))
         self._reward_history.append({
             "time": time.time(),
             "amount": float(amount),
@@ -3786,6 +3829,13 @@ class MuchaClient(discord.Client):
         mentioned = self.user in message.mentions if self.user else False
         channel_name = getattr(message.channel, "name", str(message.channel.id))
         self._last_brain_event = f"TEXT • {message.author.display_name} • #{channel_name}" + (" • mention" if mentioned else "")
+        self.live.talk(
+            "czyta",
+            message.content or "(bez tekstu)",
+            who=message.author.display_name,
+            where=f"#{channel_name}",
+            note="zawołał ją" if mentioned else "tu nie pisze" if blocked_text else "",
+        )
 
         async with self._brain_lock:
             self.brain.inject_text(message.content, message.author.id, mentioned)
@@ -3902,6 +3952,10 @@ class MuchaClient(discord.Client):
                     self.cfg.behavior.reaction_cooldown_seconds
                 )
                 self._last_brain_action = f"REACTION → {chosen_label} • #{channel_name}"
+                self.live.talk(
+                    "reaguje", chosen_label,
+                    who=message.author.display_name, where=f"#{channel_name}",
+                )
                 self._set_reinforceable(
                     message.guild,
                     "react",
@@ -4076,6 +4130,7 @@ class MuchaClient(discord.Client):
                     )
             channel_name = getattr(channel, "name", "kanał")
             self._last_brain_action = f"TEXT → #{channel_name}: {text[:80]}"
+            self.live.talk("pisze", text, where=f"#{channel_name}")
             if isinstance(guild, discord.Guild):
                 self._set_reinforceable(
                     guild,
@@ -4886,6 +4941,7 @@ class MuchaClient(discord.Client):
         loop = asyncio.get_running_loop()
         guild_id = vc.guild.id
         self._audio_debug["playback_token"] = token
+        self._audio_debug["label"] = label
 
         def finished(error: Exception | None) -> None:
             loop.call_soon_threadsafe(
@@ -5440,6 +5496,7 @@ class MuchaClient(discord.Client):
                 )
             self.brain.step(self.cfg.brain.steps_per_event)
 
+        self.live.talk("slyszy", text, who=member.display_name, where=channel_name)
         self._last_brain_event = (
             f"VOICE SPEECH • {member.display_name} • "
             f"{channel_name}: {text[:80]}"
@@ -6006,6 +6063,7 @@ class MuchaClient(discord.Client):
                 "updated_at": time.time(),
             })
 
+            self.live.talk("mowi", text_out, where=channel_name)
             self._last_brain_event = (
                 f"TTS • {guild.name} • {channel_name}"
             )

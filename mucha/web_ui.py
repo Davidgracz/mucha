@@ -22,6 +22,7 @@ SnapshotProvider = Callable[[], Awaitable[dict]]
 ConnectomeProvider = Callable[[bool, str | None], Awaitable[dict]]
 NeuromapProvider = Callable[[str], Awaitable[dict]]
 AssociationProvider = Callable[[], Awaitable[dict]]
+LiveProvider = Callable[[int], Awaitable[dict]]
 ConfigProvider = Callable[[], dict]
 ConfigUpdater = Callable[[dict], dict]
 
@@ -29,6 +30,7 @@ ConfigUpdater = Callable[[dict], dict]
 _WEB = Path(__file__).with_name("web")
 _NAV = (
     ("index", "/", "Teraz"),
+    ("live", "/live", "Na żywo"),
     ("connectome", "/connectome", "Obwody"),
     ("neuromap", "/neuromap", "Mapa mózgu"),
     ("associations", "/associations", "Słowa"),
@@ -102,6 +104,7 @@ def _page(name: str, title: str, public: bool = False) -> str:
 
 OVERVIEW_HTML = _page("index", "Mucha — teraz")
 HTML = _page("details", "Mucha — pomiary")
+LIVE_HTML = _page("live", "Mucha — na żywo")
 AFFINITY_HTML = _page("affinity", "Mucha — ludzie")
 CONNECTOME_HTML = _page("connectome", "Mucha — obwody")
 NEUROMAP_HTML = _page("neuromap", "Mucha — mapa mózgu")
@@ -133,6 +136,7 @@ class WebDashboard:
         connectome_provider: ConnectomeProvider | None = None,
         neuromap_provider: NeuromapProvider | None = None,
         association_provider: AssociationProvider | None = None,
+        live_provider: LiveProvider | None = None,
         public_readonly_enabled: bool = False,
         service_unit: str = "mucha.service",
     ):
@@ -167,6 +171,7 @@ class WebDashboard:
         self.connectome_provider = connectome_provider
         self.neuromap_provider = neuromap_provider
         self.association_provider = association_provider
+        self.live_provider = live_provider
         self.public_readonly_enabled = bool(public_readonly_enabled)
         self.service_unit = str(service_unit or "mucha.service").strip()
         self.runner: web.AppRunner | None = None
@@ -245,6 +250,7 @@ class WebDashboard:
 
         app = web.Application(middlewares=[self._auth_middleware])
         app.router.add_get("/", self._index)
+        app.router.add_get("/live", self._live_page)
         app.router.add_get("/details", self._details)
         app.router.add_get("/affinity", self._affinity_page)
         app.router.add_get("/connectome", self._connectome_page)
@@ -267,6 +273,7 @@ class WebDashboard:
         app.router.add_get("/api/public/connectome", self._public_connectome_state)
         app.router.add_get("/api/public/neuromap", self._public_neuromap_state)
         app.router.add_get("/api/public/associations", self._public_associations_state)
+        app.router.add_get("/api/live", self._live_state)
         app.router.add_get("/api/overview", self._overview)
         app.router.add_get("/api/config", self._config_get)
         app.router.add_post("/api/config", self._config_post)
@@ -315,6 +322,18 @@ class WebDashboard:
 
     async def _neuromap_page(self, request: web.Request) -> web.Response:
         return self._html(NEUROMAP_HTML)
+
+    async def _live_page(self, request: web.Request) -> web.Response:
+        return self._html(LIVE_HTML)
+
+    async def _live_state(self, request: web.Request) -> web.Response:
+        if self.live_provider is None:
+            raise web.HTTPServiceUnavailable(text="live provider unavailable")
+        try:
+            since = max(0, int(request.query.get("since", "0")))
+        except ValueError:
+            since = 0
+        return _json(await self.live_provider(since))
 
     async def _associations_page(self, request: web.Request) -> web.Response:
         return self._html(ASSOCIATIONS_HTML)

@@ -864,6 +864,8 @@ Panel nie jest wystawiony do internetu. Otwiera się przez tunel, potem w przegl
 ssh -i "$env:USERPROFILE\.ssh\mucha_vps" -L 8765:127.0.0.1:8765 ubuntu@ADRES_VPS
 ```
 
+Strona „Na żywo” (`/live`, po zalogowaniu) pokazuje, co Mucha czyta, słyszy, pisze i mówi, oraz historię bodźców. Te dane są tylko w pamięci programu i znikają po restarcie.
+
 **Mucha może działać tylko w jednym miejscu naraz.** Zanim uruchomisz ją na komputerze (`start_mucha.bat`), zatrzymaj usługę na VPS. Pamięć obu kopii jest osobna, więc nowszą trzeba najpierw przenieść.
 
 ## Zamrożona kopia do badań

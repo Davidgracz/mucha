@@ -15,7 +15,7 @@ from mucha.web_ui import WebDashboard
 
 BIG = 720575940640331473
 SECRET = "Tajna Osoba"
-PRIVATE = ("/details", "/affinity", "/config", "/logout")
+PRIVATE = ("/live", "/details", "/affinity", "/config", "/logout")
 
 
 async def snapshot():
@@ -27,6 +27,10 @@ async def snapshot():
         "user_affinities": [{"display_name": SECRET}],
         "action_history": [{"detail": SECRET}], "audio_debug": {"text": SECRET},
     }
+
+
+async def live(since):
+    return {"since": since, "talk": [{"text": SECRET}]}
 
 
 async def view(*_):
@@ -51,7 +55,7 @@ async def main():
             auth_password_env="MUCHA_TEST_PANEL",
             chaser_status_file=str(Path(tmp) / "chaser_status.json"),
             config_provider=lambda: {"channels": {"text": [{"id": BIG}]}},
-            config_updater=save, connectome_provider=view,
+            config_updater=save, live_provider=live, connectome_provider=view,
             neuromap_provider=view, association_provider=view,
             public_readonly_enabled=True,
         )
@@ -74,10 +78,11 @@ async def main():
                         return await r.text()
 
                 # Bez logowania: strony prywatne zamknięte, publiczne czyste.
-                for path in ("/", "/details", "/affinity", "/config"):
+                for path in ("/", "/live", "/details", "/affinity", "/config"):
                     await text(path, 302)
-                for path in ("/api/state", "/api/overview", "/api/config"):
+                for path in ("/api/state", "/api/live", "/api/overview", "/api/config"):
                     await text(path, 401)
+                await text("/api/public/live", 404)
                 for path in ("", "/connectome", "/neuromap", "/associations"):
                     html = await text("/public" + path)
                     assert 'data-public="1"' in html and "{{" not in html
@@ -99,11 +104,14 @@ async def main():
                 ) as r:
                     assert r.status == 200 and str(r.url) == base + "/"
 
-                for path in ("/", "/details", "/affinity", "/config",
+                for path in ("/", "/live", "/details", "/affinity", "/config",
                              "/connectome", "/neuromap", "/associations"):
                     html = await text(path)
                     assert "{{" not in html and "__REFRESH__" not in html, path
                     assert html.count("aria-current=page") == 1, path
+
+                assert json.loads(await text("/api/live?since=7"))["since"] == 7
+                assert json.loads(await text("/api/live?since=zle"))["since"] == 0
 
                 # Długie ID przechodzą jako tekst, bo JavaScript by je zaokrąglił.
                 state = json.loads(await text("/api/state"))
