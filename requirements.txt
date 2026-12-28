@@ -1,4 +1,7 @@
 discord.py[voice]==2.7.1
+# discord.py 2.7.1 nie włącza kluczy szyfrowania w davey 0.2: bot wygląda, jakby
+# mówił, ale nikt go nie słyszy, a on nie rozumie mowy. Zmieniać razem z discord.py.
+davey==0.1.7
 numpy>=2.0,<3
 scipy>=1.13,<2
 pandas>=2.2,<3
