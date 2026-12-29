@@ -530,6 +530,11 @@ public final class FlyTests {
         helper.assertTrue(Math.abs(from) > 170.0 && !Senses.vision(fly, 4).has("hurt"), "cios ma być od tyłu i raz");
         for (int x = 0; x < 11; x++) for (int y = 1; y < 8; y++) helper.setBlock(x, FLOOR + y, 3, Blocks.STONE);
         helper.assertTrue(Senses.vision(fly, 4).getAsJsonArray("objects").isEmpty(), "widzi przez ścianę");
+        JsonObject still = Senses.vision(fly, 4);
+        double clock = still.get("clock").getAsDouble();
+        helper.assertTrue(still.get("spin").getAsDouble() == 0.0 && clock >= 0.0 && clock < 1.0, "zły spin albo clock: " + still);
+        fly.setYRot(fly.getYRot() - 18.0F);
+        helper.assertTrue(Math.abs(Senses.vision(fly, 4).get("spin").getAsDouble() + 90.0) < 0.1, "zła szybkość obrotu");
         leave(player);
         helper.succeed();
     }

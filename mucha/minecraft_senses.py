@@ -12,6 +12,9 @@ STRONGEST = 0.5
 SMALL = 0.15       # rad, ok. 9°: tak mały obiekt widzą neurony małych obiektów
 SCENT_RANGE = 10.0
 STEPS_RANGE = 12.0
+BREATH_RANGE = 3.0
+BODY = 0.3  # czucie własnego ciała
+FULL_SPIN = 180.0  # °/s
 GLUCOSE = 0.4
 OBJECT = 0.25  # obojętny obiekt; zapas jest na sympatię i zapach jedzenia
 
@@ -73,6 +76,9 @@ def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:
         near = max(0.0, 1.0 - distance / SCENT_RANGE)
         for odor in item.get("scent") or () if near else ():
             add(odor, 0.4 * near, azimuth)
+        breath = max(0.0, 1.0 - distance / BREATH_RANGE)
+        if breath > 0.0 and item.get("kind") == "player":
+            add("breath", 0.2 * breath, azimuth)
         moving = min(1.0, abs(float(item["closing"])) / 5.0)
         loud = moving * max(0.0, 1.0 - distance / STEPS_RANGE)
         if loud > 0.0:
@@ -81,9 +87,9 @@ def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:
 
 
 def feel(vision: dict) -> dict[str, tuple[float, float]]:
-    """Reszta zmysłów z wiadomości "vision": powierzchnie, pogoda, wiatr, ból.
+    """Reszta zmysłów z wiadomości "vision": ciało, powierzchnie, pogoda, wiatr, ból, pora dnia.
 
-    Pola speed, warmth i dry przysyła mod od wersji 0.5.0.
+    Pola speed, warmth i dry przysyła mod od wersji 0.5.0, a spin i clock od 0.6.2.
     """
     inputs = {}
 
@@ -95,10 +101,23 @@ def feel(vision: dict) -> dict[str, tuple[float, float]]:
     if vision.get("air") is True and isinstance(surface, dict):
         distance = max(0.3, float(surface["distance"]))
         both("surface", 0.35 * max(0.0, float(surface["closing"])) / distance)
+    if vision.get("air") is True:
+        both("wing", BODY)
+        # Przezmianki drgają w locie i mocniej czują obrót. W którą stronę, tego z danych
+        # nie wiadomo, więc obie dostają tylko jego szybkość.
+        spin = min(1.0, abs(float(vision.get("spin", 0.0))) / FULL_SPIN)
+        both("haltere", 0.5 * BODY * (1.0 + spin))
+    elif vision.get("air") is False:
+        both("legs", BODY)
+    if vision.get("clock") is not None:  # 0..1, od wschodu słońca
+        hour = 2.0 * math.pi * float(vision["clock"])
+        both("morning", 0.3 * max(0.0, math.cos(hour)))
+        both("evening", 0.3 * max(0.0, -math.cos(hour)))
     if vision.get("fire") is not None:
         both("heat", STRONGEST * max(0.0, 1.0 - float(vision["fire"]) / 5.0))
     if vision.get("rain") is True:
         both("rain", 0.2)
+        both("antenna", 0.15)  # krople
     elif vision.get("dry") is True:
         both("dry", 0.2)
     both("daylight", 0.3 * float(vision.get("light", 1.0)))
@@ -111,6 +130,7 @@ def feel(vision: dict) -> dict[str, tuple[float, float]]:
         # Cios to coś, co błyskawicznie nadlatuje i dotyka.
         both("touch", STRONGEST)
         both("eyelash", STRONGEST)
+        both("antenna", STRONGEST)
         inputs["loom"] = tuple(STRONGEST * x for x in _sides(float(vision["hurt"])))
         if not any(inputs["loom"]):  # cios od tyłu czuć po obu stronach
             inputs["loom"] = (STRONGEST, STRONGEST)

@@ -1,10 +1,12 @@
-"""Jaka część mózgu reaguje na zwykłą scenę w grze: dawne zmysły kontra pełne.
+"""Jaka część mózgu reaguje na zwykłą scenę w grze: dawne zmysły, pełne i z czuciem ciała.
 
-Uruchomienie: python symulacja/minecraft/zasieg.py
+Uruchomienie: python symulacja/minecraft/zasieg.py [siła połączeń, domyślnie z fly_circuits]
 Ten sam stan i ten sam szum, raz z bodźcem, raz bez. Neuron reaguje, gdy różnica
 przekracza pół odchylenia jego zwykłego falowania.
 """
 from lot import *
+from mucha.fly_circuits import COUPLING
+from mucha.minecraft_senses import blood_sugar, feel, smell_and_hear
 
 TRIALS, REST, TICKS = 8, 60, 10
 
@@ -15,9 +17,11 @@ def cells(body, inputs):
 
 
 def main():
+    coupling = float(sys.argv[1]) if len(sys.argv) > 1 else COUPLING
+    print("siła połączeń", coupling)
     body = network("real", 0)
     brain, kind = body.brain, np.asarray(body.brain.c.neuron_meta["super_class"]).astype(str)
-    leak, gain, noise = (np.float32(x) for x in (brain.cfg.leak, brain.cfg.propagation_gain, brain.cfg.noise))
+    leak, gain, noise = (np.float32(x) for x in (brain.cfg.leak, coupling * brain.cfg.propagation_gain, brain.cfg.noise))
 
     def step(x, rng, stimuli=()):
         x = x.copy()
@@ -40,9 +44,12 @@ def main():
     before = {k: v for k, v in see(person).items() if k != "small"}
     after = {**see(person), "daylight": (0.3, 0.3), "wind": (0.15, 0.15), "sound": (0.05, 0.1),
              **{k: (0.2, 0.3) for k in body.scent(7)}}
+    own = {"air": True, "speed": 3.0, "spin": 40.0, "light": 1.0, "clock": 0.1}
+    now = {**see(person), **feel(own), **smell_and_hear([dict(person[0], scent=body.scent(7))]), **blood_sugar(0.5)}
     image = body.eyes.stimuli(picture(**world))
     for name, stimuli in (("dawniej", cells(body, before)), ("obraz", image),
-                          ("pełne", cells(body, after) + image)):
+                          ("pełne", cells(body, after) + image),
+                          ("z ciałem", cells(body, now) + image)):
         a = b = x
         one, two, difference = np.random.default_rng(5), np.random.default_rng(5), 0.0
         for k in range(TICKS):
@@ -55,7 +62,7 @@ def main():
             given[where] |= np.abs(value) > 0.02
         print(f"{name}: pobudzane wprost {given.sum()}, reaguje {on.sum()} z {len(kind)} ({100 * on.mean():.1f}%), "
               f"w tym tylko przez połączenia {(on & ~given).sum()}",
-              {k: f"{100 * on[kind == k].mean():.0f}%" for k in ("optic", "visual_projection", "central", "descending", "motor")})
+              {k: f"{100 * on[kind == k].mean():.0f}%" for k in ("optic", "visual_projection", "central", "ascending", "descending", "motor")})
 
 
 if __name__ == "__main__":

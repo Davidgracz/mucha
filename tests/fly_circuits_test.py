@@ -46,7 +46,17 @@ def geometry():
     assert steps["sound"][1] > steps["sound"][0] > 0 and steps["ORN_DL5"][1] > steps["ORN_DL5"][0] > 0
     assert smell_and_hear([dict(azimuth=0.0, distance=30.0, closing=4.0, scent=["ORN_DL5"])]) == {}
     hurt = feel({"hurt": -90.0})
-    assert hurt["loom"][0] > hurt["loom"][1] and "touch" in hurt
+    assert hurt["loom"][0] > hurt["loom"][1] and "touch" in hurt and "antenna" in hurt
+    sits, flies, spins = feel({"air": False}), feel({"air": True}), feel({"air": True, "spin": -180.0})
+    assert sits["legs"][0] > 0 and not {"wing", "haltere"} & set(sits)
+    assert flies["wing"][0] > 0 and "legs" not in flies and spins["haltere"][0] > flies["haltere"][0] > 0
+    dawn, dusk = feel({"clock": 0.0}), feel({"clock": 0.5})
+    assert dawn["morning"][0] > 0 and "evening" not in dawn
+    assert dusk["evening"][0] > 0 and "morning" not in dusk
+    near = dict(azimuth=0.0, distance=1.0, closing=0.0)
+    assert smell_and_hear([{**near, "kind": "player"}])["breath"][0] > 0
+    assert "breath" not in smell_and_hear([{**near, "kind": "monster"}])
+    assert "breath" not in smell_and_hear([{**near, "kind": "player", "distance": 4.0}])
     assert "surface" in feel({"air": True, "surface": {"distance": 1.0, "closing": 3.0}})
     assert "surface" not in feel({"air": False, "surface": {"distance": 1.0, "closing": 3.0}})
 
@@ -194,7 +204,11 @@ async def mind_uses_neurons(brain, body):
     affinity.clear()
     person = SimpleNamespace(id=who, display_name="Ala", bot=False)
     await mind._offered(person, ALA)
-    assert not sent and mind._stimuli(vision)["sugar"][0] > 0
+    tasted = mind._stimuli(vision)
+    assert not sent and tasted["sugar"][0] > 0 and tasted["mouth"][0] > 0 and "throat" not in tasted
+    mind._swallowed = time.monotonic()
+    assert mind._stimuli(vision)["throat"][0] > 0
+    mind._swallowed = -float("inf")
     for _ in range(60):
         empty = {**vision, "objects": []}
         await mind._steer(body.tick(mind._stimuli(empty)), empty)

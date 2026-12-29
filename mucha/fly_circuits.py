@@ -17,7 +17,10 @@ Zmysły                                  Ruch
   JO-*         dźwięk i wiatr
   TRN, HRN     temperatura i wilgotność
   oczka        ilość światła
-  BM_*         dotyk
+  BM_*, JO-F   dotyk głowy i czułków
+  SA_*         własne ciało: przezmianki, skrzydła, nogi
+  TPMN, PhG    jedzenie na ssawce i w gardle
+  s-LNv, DN1p  zegar: rano, LNd: wieczorem
   ISN          mało cukru we krwi
   DILP, DH44   dużo cukru we krwi
 
@@ -39,6 +42,9 @@ import numpy as np
 
 from .fly_eyes import FlyEyes, Image
 
+# Jak mocno sygnał przechodzi między neuronami, względem mózgu na Discordzie. Przy pełnej
+# sile sieć zajęta jest sama sobą i słabiej słucha zmysłów (zasieg.py). To cecha modelu.
+COUPLING = 0.8
 STEPS = 2             # kroków sieci na jedno spojrzenie (5 spojrzeń na sekundę)
 WARMUP = 80
 CALIBRATION = 300     # kroki w spoczynku: zwykły poziom każdego neuronu ruchu
@@ -58,9 +64,9 @@ COURSE_GAIN = 0.15
 # Hormony głodu: rozchodzą się powoli, więc apetyt nie skacze razem z szumem neuronów.
 HORMONE_SECONDS = 10.0
 LOOK = 0.2            # s między spojrzeniami
-# Różnica aktywności ISN i DILP. Głodna ma ok. 1.3, w połowie 0.4, najedzona -0.7.
-APPETITE_MIDDLE = 0.3
-APPETITE_WIDTH = 0.2
+# Różnica aktywności ISN i DILP. Głodna ma ok. 1.3, w połowie 0.2, najedzona -0.6.
+APPETITE_MIDDLE = 0.23
+APPETITE_WIDTH = 0.16
 
 SENSES = {
     "object": ("LC9", "LC10a"),
@@ -71,16 +77,26 @@ SENSES = {
     "smell": ("ORN_DM1", "ORN_VA2", "ORN_DM4"),
     "small": ("LC11", "LC18", "LC21"),
     "heat": ("TRN_VP2",),
-    "cold": ("TRN_VP3a", "TRN_VP3b"),
-    "rain": ("HRN_VP5",),
-    "dry": ("HRN_VP4",),
+    "cold": ("TRN_VP3a", "TRN_VP3b", "HRN_VP1l"),
+    "rain": ("HRN_VP5", "TRN_VP1m"),
+    "dry": ("HRN_VP4", "HRN_VP1d"),
+    "breath": ("ORN_V",),  # dwutlenek węgla
+    "morning": ("s-LNv", "DN1pA", "DN1pB", "DN1pC", "DN1pD", "DN1pE"),
+    "evening": ("LNd_CRY-", "LNd_CRY+"),
     "starved": ("ISN",),
     "sated": ("m_NSC_DILP", "m_NSC_DH44"),
     "sound": ("JO-A", "JO-B"),
-    "wind": ("JO-C", "JO-CA", "JO-CL", "JO-CM", "JO-E", "JO-EDC", "JO-EDM", "JO-EDP",
+    "wind": ("JO-C", "JO-CA", "JO-CL", "JO-CM", "JO-D", "JO-DA", "JO-DP", "JO-E", "JO-EDC", "JO-EDM", "JO-EDP",
              "JO-EV", "JO-EVL", "JO-EVM", "JO-EVP"),
 }
-SENSES_BY_CLASS = {"touch": "head_bristle", "eyelash": "eye_bristle", "daylight": "ocellar"}
+SENSES_BY_CLASS = {
+    "touch": ("head_bristle",), "eyelash": ("eye_bristle",), "daylight": ("ocellar",),
+    "antenna": ("grooming",), "mouth": ("taste_peg",),
+    "throat": tuple(f"{nerve}_nerve_sensory_group{i}" for nerve in ("pharyngeal", "accessory_pharyngeal")
+                    for i in (1, 2, 3)),
+    # Nerwy, którymi czucie ciała wchodzi do mózgu: przezmianek, skrzydeł i nóg.
+    "haltere": ("SA_DMT_DMetaN",), "wing": ("SA_DMT_ADMN",), "legs": ("SA_VTV_pro_meso_meta",),
+}
 # Zapachy, z których składa się woń osoby. Bez jedzenia, feromonów i ostrzegawczych (CO2, geosmina).
 NOT_PERSONAL = {
     "ORN_DM1", "ORN_VA2", "ORN_DM4", "ORN_V", "ORN_DA2",
@@ -136,9 +152,9 @@ class FlyCircuits:
         side = np.asarray(meta["side"]).astype(str)
         sub = np.asarray(meta["sub_class"]).astype(str)
         self.senses = {k: _group(types, side, v) for k, v in SENSES.items()}
-        for key, name in SENSES_BY_CLASS.items():
+        for key, names in SENSES_BY_CLASS.items():
             self.senses[key] = tuple(
-                np.flatnonzero((sub == name) & (side == s)).astype(np.int32) for s in SIDES
+                np.flatnonzero(np.isin(sub, names) & (side == s)).astype(np.int32) for s in SIDES
             )
         self.odors = sorted(
             x for x in np.unique(types) if x.startswith("ORN_") and x not in NOT_PERSONAL
@@ -194,7 +210,7 @@ class FlyCircuits:
             spread = spread + learned.dot(self.state)
         x = (
             np.float32(brain.cfg.leak) * self.state
-            + np.float32(brain.cfg.propagation_gain) * spread
+            + np.float32(COUPLING * brain.cfg.propagation_gain) * spread
             + np.asarray(brain.compute.to_cpu(brain.plastic_bias))
             + self.rng.standard_normal(len(self.state), dtype=np.float32)
             * np.float32(brain.cfg.noise)

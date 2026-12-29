@@ -1,5 +1,46 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Więcej neuronów: czucie ciała i siła połączeń, 29.12.2026
+
+**Nowe zmysły.** Wcześniej milczały neurony, którymi mucha czuje własne ciało. Teraz dostają bodźce: przezmianki (398, lot i szybkość obrotu), skrzydła (80, lot), nogi (86, siedzenie), czułki JO-F (205, cios i deszcz) i JO-D (53, wiatr), kołki smakowe (146) i gardło (50, jedzenie), pozostałe termometry i higrometry (42), dwutlenek węgla (67, oddech gracza do 3 kratek) i zegar dobowy (48, pora dnia).
+
+**Siła połączeń.** W części odpowiedzialnej za ruch sygnał przechodzi między neuronami z siłą 0,8 dotychczasowej (`COUPLING`). Przy pełnej sile sieć była zajęta sama sobą i słabiej słuchała zmysłów; przy większej było jeszcze gorzej (12-14% przy sile 2). Mózg na Discordzie zostaje bez zmian.
+
+| Zwykła scena, gracz 4 kratki dalej (`zasieg.py`) | Reaguje | W tym tylko przez połączenia |
+|---|---|---|
+| przedtem | 30 747 neuronów (22,1%) | 20 908 |
+| nowe zmysły, siła 1,0 | 31 925 (22,9%) | 21 589 |
+| **nowe zmysły, siła 0,8** | **39 040 (28,0%)** | **27 523** |
+| nowe zmysły, siła 0,65 | 45 199 (32,5%) | 32 833 |
+
+Większość wzrostu daje siła połączeń, a nie nowe zmysły. Siłę 0,65 odrzucono, bo Mucha gorzej jadła cukier (7 z 16 prób po 6 s; przy 0,8 24 z 24). Przy 0,5 prawie nie jadła. Siłę wybrano na ziarnach 0-3 i 4-8, a poniższe próby `glod.py` i `cios.py` mają ziarna częściowo wspólne z tym wyborem.
+
+**Czucie ust i nóg pomaga jeść.** Przy sile 0,8 z nimi zjada 24 z 24, a bez nich 12 z 24. Tego kod nie ustala, wynika to z połączeń.
+
+**Lot** (`lot.py`, ziarna 4-6 i jedna sieć przetasowana):
+
+| Zachowanie | Prawdziwy | Przetasowany |
+|---|---|---|
+| skręca w stronę gracza | 83% | 50% |
+| podlatuje bliżej niż 4 kratki | 100% | 8% |
+| ucieka przed biegnącym i skradającym się | 100%, zawsze we właściwą stronę | 0% |
+| trzyma kurs, średni skręt | 100%, 0,63 | 50%, 0,09 |
+| je cukier w 5 s / gorycz | 93% / 0% | 0% / 0% |
+| ląduje przy powierzchni | 100% | 50% |
+
+**Głód** (`glod.py`, ziarna 6-8). Ostrzejszy niż przedtem: po jednym posiłku (cukier 50%) nadal częściej leci do cukru, ale je już rzadziej. Środek i szerokość apetytu trzeba było przeliczyć na nową siłę połączeń.
+
+| Cukier we krwi | Do cukru, z 36 | Do drugiego | Zjada, z 18 | Przedtem: do cukru, zjada |
+|---|---|---|---|---|
+| 0% | 36 | 0 | 18 | 33, 18 |
+| 50% | 27 | 9 | 7 | 33, 17 |
+| 75% | 18 | 16 | 0 | 31, 11 |
+| 100% | 16 | 18 | 0 | 18, 1 |
+
+**Cios** (`cios.py`, pełna scena, ziarna 11-13). Ucieka częściej niż przedtem: 90° 24 z 24 (było 16), 149° 15 z 24 (8), 180° 24 z 24 (24). Różnice między ziarnami zmalały: przy 149° jest 3, 5 i 7 na 8, a było 8, 0 i 0. Teraz cios pobudza też czułki.
+
+**Uproszczenia modelu, nie konektom:** siła bodźców, jednakowe pobudzenie obu przezmianek (dane nie mówią, która komórka czuje który kierunek obrotu), godziny aktywności zegara i sama siła połączeń. Bez bodźca zostają feromony (nie ma innych much), geosmina, sól i 1750 neuronów wstępujących, których roli dane nie podają; te ostatnie pobudza tylko sieć.
+
 ## Jeden cios na serwerze i ten sam w symulacji, 29.12.2026
 
 **Na serwerze** gracz uderzył ją spokojnie lecącą, pod kątem 149° (z prawej, z tyłu). Prawe neurony ucieczki wzrosły z -0,83 do 2,66, lewe się prawie nie zmieniły. Próg to 5, więc nie uciekła. To jeden cios.

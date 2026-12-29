@@ -44,7 +44,7 @@ from typing import Callable
 from . import minecraft_voice
 from .fly_circuits import ESCAPE_Z, FlyCircuits, Movement
 from .fly_eyes import Image
-from .minecraft_senses import STRONGEST, blood_sugar, feel, see, smell_and_hear
+from .minecraft_senses import BODY, STRONGEST, blood_sugar, feel, see, smell_and_hear
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -98,6 +98,7 @@ LOOK_SECONDS = 10       # na tyle jedna prośba włącza wzrok w modzie
 BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
 TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
 PET_SECONDS = 1.0
+SWALLOW_SECONDS = 3.0
 HIT_LOOKS = 10           # tyle spojrzeń (ok. 2 s) po ciosie trafia do dziennika
 SWEET_PULL = 1.0        # o tyle mocniej ciągnie ją do słodkiego przy pełnym apetycie
 VOICE_SECONDS = 1.0     # tak długo słyszy czyjąś wiadomość
@@ -275,6 +276,7 @@ class MinecraftMind:
         self._taste: dict | None = None
         self._scents: dict[int, list[str]] = {}
         self._petted = -math.inf
+        self._swallowed = -math.inf
         self._called = -math.inf
         self._doing = ""
 
@@ -548,6 +550,9 @@ class MinecraftMind:
         if self._taste is not None:
             strength = STRONGEST * appetite if self._taste["kind"] == "sugar" else STRONGEST
             inputs[self._taste["kind"]] = (strength, strength)
+            inputs["mouth"] = (BODY, BODY)
+        if now - self._swallowed < SWALLOW_SECONDS:
+            inputs["throat"] = (BODY, BODY)
         if now - self._petted < PET_SECONDS:
             inputs["touch"] = tuple(max(0.05, x) for x in inputs.get("touch", (0.0, 0.0)))
         return inputs
@@ -675,6 +680,7 @@ class MinecraftMind:
             await self._offered(person, str(data["id"]), data.get("taste") == "bitter")
         elif kind == "fed":
             self._energy = min(1.0, self._blood_sugar() + MEAL)
+            self._swallowed = time.monotonic()
             await self._please(person, FED, "nakarmił ją")
         elif kind == "pet":
             self._petted = time.monotonic()

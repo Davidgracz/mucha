@@ -21,7 +21,7 @@ from mucha.config import load_config
 from mucha.connectome import Connectome
 from mucha.fly_circuits import FlyCircuits
 from mucha.fly_eyes import directions
-from mucha.minecraft_senses import see
+from mucha.minecraft_senses import BODY, feel, see
 from swiat import picture
 
 DT = 0.2
@@ -46,9 +46,12 @@ def bearing(pos, heading, other):
 
 
 def look(body, objects, extra=None, **world):
-    """Pełny zestaw zmysłów: obiekty, obraz całego świata i wiatr z własnego lotu."""
-    wind = min(0.3, 0.05 * world.get("forward", 0.0))
-    inputs = {**see(objects), "daylight": (0.2, 0.2), "wind": (wind, wind), **(extra or {})}
+    """Pełny zestaw zmysłów: obiekty, obraz całego świata, wiatr i czucie własnego ciała."""
+    body_state = {"air": world.get("height", 2.0) > 0.5, "speed": world.get("forward", 0.0),
+                  "spin": world.get("yaw", 0.0), "light": 2 / 3}
+    inputs = {**see(objects), **feel(body_state), **(extra or {})}
+    if "sugar" in inputs or "bitter" in inputs:
+        inputs["mouth"] = (BODY, BODY)
     return body.tick(inputs, picture(objects=objects, **world))
 
 

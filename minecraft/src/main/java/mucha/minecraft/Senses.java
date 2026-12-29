@@ -144,6 +144,10 @@ final class Senses {
         fly.distances = seen;
         vision.add("objects", objects);
 
+        // Szybkość obrotu ciała w °/s; Eyes.image zaraz zapamięta nowe położenie.
+        double spin = fly.lastLook == null ? 0.0 : Mth.wrapDegrees(fly.getYRot() - fly.lastLook.yaw()) * 20.0 / ticks;
+        vision.addProperty("spin", spin);
+        vision.addProperty("clock", level.getDayTime() % 24000L / 24000.0);
         vision.addProperty("image", Eyes.image(fly, ticks));
         vision.addProperty("speed", fly.getDeltaMovement().length() * 20.0);
         Biome biome = level.getBiome(fly.blockPosition()).value();

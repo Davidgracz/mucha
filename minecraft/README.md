@@ -26,7 +26,7 @@ Bez połączenia mucha siada w najbliższym bezpiecznym miejscu i śpi. Mod sam 
 Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 
 - **`"options"` (domyślny):** co 3 sekundy sieć wybiera jedną z możliwości podanych przez kod.
-- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0, a do pełnych zmysłów 0.5.0; ze starszym niż 0.3.0 bot sam wraca do wyboru z listy.
+- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0, a do pełnych zmysłów 0.5.0 (czucie obrotu i pora dnia od 0.6.2); ze starszym niż 0.3.0 bot sam wraca do wyboru z listy.
 
 | Co się dzieje w grze | Neurony zmysłów | Neurony ruchu | Skutek |
 |---|---|---|---|
@@ -39,11 +39,14 @@ Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 | ktoś jest blisko | węch: każdy ma własną, stałą woń z 6 rodzajów receptorów ORN | - | sieć ma po czym poznać osobę |
 | kroki, wiadomość na czacie, pęd powietrza | JO | - | wpływa tylko przez sieć |
 | światło, zimno, upał, deszcz, susza | oczka, TRN, HRN | - | wpływa tylko przez sieć |
+| leci, obraca się albo siedzi | przezmianki, skrzydła, nogi (SA) | - | wpływa tylko przez sieć |
+| ma jedzenie na ssawce albo w gardle | TPMN, PhG | - | czucie ust i nóg ułatwia jedzenie |
+| gracz oddycha tuż obok, pora dnia | ORN_V; s-LNv, DN1p, LNd | - | wpływa tylko przez sieć |
 | nic szczególnego | - | DNg02 | siła lotu, czyli wysokość |
 
 W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo stój, wtedy podleci sama. Osoba, którą lubi, płoszy ją mniej, a nielubiana bardziej. Gorzkie rzeczy (oko pająka, zgniłe mięso, trujący ziemniak) też można jej podać.
 
-W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
+W zwykłej scenie reaguje ok. 28% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
 
 **Nieśmiertelność od 0.6.1.** Mucha ma stale pełne zdrowie. Gra nadal rozpoznaje trafienie i stosuje zwykłą przerwę między ciosami. Nawet przy bardzo silnym trafieniu Mucha zachowuje ciało, przekazuje sygnał do mózgu i może zareagować. Cios odrzucony przez grę nie daje kolejnego sygnału. Po wypadnięciu poza świat Mucha wraca nad ostatnie dostępne miejsce odpoczynku lub nad mapę w tej samej kolumnie. Komenda `/mucha przywolaj` nadal celowo wymienia ciało. Zapisane odrodzenie ze starszej wersji zostanie dokończone.
 
