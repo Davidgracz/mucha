@@ -771,7 +771,7 @@ public final class FlyTests {
                 }
                 // Gracz podaje cukier, aż sieć zdecyduje się zjeść.
                 case 8 -> {
-                    if (player[0].getMainHandItem().isEmpty()) {
+                    if (!player[0].getMainHandItem().is(Items.SUGAR)) { // paczki modów dają książkę na start
                         player[0].getAbilities().instabuild = false;
                         player[0].setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR, 16));
                     }

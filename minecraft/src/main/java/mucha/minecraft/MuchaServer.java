@@ -178,7 +178,8 @@ final class MuchaServer {
     private static String clean(JsonObject message) {
         JsonElement value = message.get("text");
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) return "";
-        String text = StringUtil.filterText(value.getAsString()).strip();
+        // Mody od kolorowego czatu przepuszczają znak §, który zmienia wygląd dymka.
+        String text = StringUtil.filterText(value.getAsString()).replace("\u00a7", "").strip();
         return text.length() <= MAX_TEXT ? text : text.substring(0, MAX_TEXT);
     }
 
