@@ -288,6 +288,20 @@ async def mind_uses_neurons(brain, body):
     await mind.stop()
 
 
+def calm_is_measured_after_settling(body):
+    """Rozruch sieci nie może zawyżać zwykłego falowania neuronów ucieczki."""
+    cells = np.concatenate(body.motor["escape"])
+    start = sum(len(x) for key in list(body.motor)[:list(body.motor).index("escape")] for x in body.motor[key])
+    measured = body._spread[start:start + len(cells)].mean()
+    rest = []
+    for _ in range(1000):
+        body._step({})
+        rest.append(body.state[cells])
+    ratio = measured / np.std(rest, axis=0).mean()
+    print("falowanie neuronów ucieczki, pomiar do prawdziwego:", round(float(ratio), 2))
+    assert 0.85 < ratio < 1.15, ratio
+
+
 def main():
     geometry()
     cfg = load_config(ROOT / "config.toml")
@@ -299,6 +313,7 @@ def main():
         discord = np.array(brain.state)
         body = FlyCircuits(brain)
         body.calibrate()
+        calm_is_measured_after_settling(body)
         eyes(body)
         circuits(body)
         hunger(body)

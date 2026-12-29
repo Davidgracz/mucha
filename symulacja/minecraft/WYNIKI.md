@@ -1,5 +1,19 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Pomiar spokoju zaczynał się za wcześnie, 29.12.2026
+
+Przy starcie bot mierzy, jak zwykle falują neurony ruchu, a progi (np. ucieczka od 5) liczy w tych falowaniach. Płochliwość idzie za tym pomiarem, a nie za szumem w sieci: cios pod kątem 149° z pomiarem z ziarna 67 dał 2 ucieczki na 64, a z pomiarami z ziaren 11, 12 i 69 172 na 192, bez względu na to, która sieć dostała cios. Średni poziom sam się poprawia w pół minuty, ale zmierzona wielkość falowania zostaje na stałe.
+
+Pomiar ruszał po 80 krokach, gdy sieć po starcie jeszcze się uspokajała. Bot zawsze startuje z ziarnem 67, a przy nim falowanie neuronów ucieczki wychodziło o 35% za duże (na wyuczonym mózgu tak samo). Restart niczego więc nie losował: Mucha na serwerze była za każdym razem tak samo za mało wrażliwa. Teraz rozruch trwa 400 kroków, a pomiar 600. Błąd dla neuronów ucieczki spadł do najwyżej 8% na 8 ziarnach.
+
+| Ziarno 67, obok stoi gracz, 5 przebiegów | Przedtem | Teraz |
+|---|---|---|
+| ucieka przez | 21% czasu | 26% |
+| ucieka po ciosie (90°, 149° i 8° razem) | 0 ze 120 | 19 ze 120 |
+| głodna zjada sam cukier (10 ziaren) | 67 z 80 | 63 z 80 |
+
+Przy samym ziarnie 67 cukier wypadł gorzej (4 zamiast 7 z 8), a z graczem obok zjadła 8 z 8. Start bota trwa dłużej, bo pomiar ma 1000 kroków zamiast 380. Pomiary niżej na tej stronie robiono jeszcze ze starym rozruchem.
+
 ## Słodkie ze świata i ruchliwość z głodu, 29.12.2026
 
 ### Szukanie słodkiego
@@ -110,7 +124,7 @@ Większość wzrostu daje siła połączeń, a nie nowe zmysły. Siłę 0,65 odr
 
 W pełnej scenie sieć przetasowana (jedno ziarno) nie uciekła ani razu na 24 próby.
 
-Wynik zależy bardziej od ziarna niż od sceny: w pełnej scenie przy 149° jedno ziarno uciekało 8 razy na 8, a dwa ani razu. Prawdopodobnie dlatego, że zwykły poziom neuronów ruchu mierzy się na nowo przy każdym starcie, a próg jest podany w jego odchyleniach. To cecha modelu, nie konektomu. Cios z tyłu pobudza oba oczy naraz i dlatego płoszy najpewniej.
+Wynik zależy bardziej od ziarna niż od sceny: w pełnej scenie przy 149° jedno ziarno uciekało 8 razy na 8, a dwa ani razu. Powodem był pomiar zwykłego poziomu neuronów ruchu, opisany na początku tej strony. To cecha modelu, nie konektomu. Cios z tyłu pobudza oba oczy naraz i dlatego płoszy najpewniej.
 
 ## Nieśmiertelność i odbiór trafień, 29.12.2026
 

@@ -52,8 +52,10 @@ from .fly_eyes import FlyEyes, Image
 # sile sieć zajęta jest sama sobą i słabiej słucha zmysłów (zasieg.py). To cecha modelu.
 COUPLING = 0.8
 STEPS = 2             # kroków sieci na jedno spojrzenie (5 spojrzeń na sekundę)
-WARMUP = 80
-CALIBRATION = 300     # kroki w spoczynku: zwykły poziom każdego neuronu ruchu
+# Po starcie sieć długo się uspokaja. Pomiar po 80 krokach brał to za zwykłe falowanie
+# i na stałe zaniżał wrażliwość, przy ziarnie z serwera o jedną czwartą.
+WARMUP = 400
+CALIBRATION = 600     # kroki w spoczynku: zwykły poziom każdego neuronu ruchu
 ADAPTATION = 1 / 300  # neurony przyzwyczajają się w ok. 30 s
 
 # Progi w odchyleniach standardowych od zwykłego poziomu danego neuronu.
