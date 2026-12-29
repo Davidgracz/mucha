@@ -1,5 +1,6 @@
 package mucha.minecraft;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -8,8 +9,10 @@ import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.locks.LockSupport;
 import net.minecraft.commands.CommandSourceStack;
@@ -25,10 +28,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -387,6 +395,69 @@ public final class FlyTests {
         helper.succeed();
     }
 
+    /** Słodkie w świecie: widzi je, a zjada tylko na polecenie i tylko z bliska. */
+    @GameTest(template = ROOM, batch = ALONE + "_12", timeoutTicks = 200)
+    public static void je_slodkie_ze_swiata(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        JsonObject eat = order("type", "type", "eat"); // bez gracza: z ziemi albo krzaka
+        helper.assertTrue(foods(fly).isEmpty() && !MuchaServer.obey(fly, eat), "czuje słodkie, którego nie ma");
+
+        ItemEntity sugar = drop(helper, new ItemStack(Items.SUGAR, 2), 5.5, 1.0, 6.5);
+        ItemEntity gold = drop(helper, new ItemStack(Items.GOLDEN_APPLE), 5.5, 1.0, 5.0);
+        JsonObject row = foods(fly).getFirst();
+        helper.assertTrue(foods(fly).size() == 1 && Math.abs(row.get("azimuth").getAsDouble()) < 5.0
+            && row.get("rise").getAsDouble() < 0.0 && row.get("food").getAsBoolean(), "zły opis cukru: " + row);
+        helper.assertTrue(MuchaServer.obey(fly, eat) && sugar.getItem().getCount() == 1, "nie zjadła z ziemi");
+        helper.assertTrue(MuchaServer.obey(fly, eat) && sugar.isRemoved(), "cukier nie zniknął");
+        helper.assertTrue(!MuchaServer.obey(fly, eat) && gold.isAlive(), "zjadła złote jabłko");
+
+        ItemEntity far = drop(helper, new ItemStack(Items.SUGAR), 5.5, 1.0, 9.5);
+        helper.assertTrue(foods(fly).size() == 1 && !MuchaServer.obey(fly, eat), "je z daleka");
+        for (int x = 0; x < 11; x++) for (int y = 1; y < 8; y++) helper.setBlock(x, FLOOR + y, 8, Blocks.STONE);
+        helper.assertTrue(foods(fly).isEmpty(), "widzi słodkie przez ścianę");
+        far.discard();
+        gold.discard();
+
+        BlockPos spot = new BlockPos(5, FLOOR + 1, 7);
+        BlockState bush = Blocks.SWEET_BERRY_BUSH.defaultBlockState();
+        BlockState hive = Blocks.BEEHIVE.defaultBlockState();
+        BlockState[][] bites = { // przed kęsem i po nim
+            {bush.setValue(SweetBerryBushBlock.AGE, 3), bush.setValue(SweetBerryBushBlock.AGE, 1)},
+            {Blocks.CAKE.defaultBlockState(), Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, 1)},
+            {Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, CakeBlock.MAX_BITES), Blocks.AIR.defaultBlockState()},
+            {hive.setValue(BeehiveBlock.HONEY_LEVEL, 5), hive.setValue(BeehiveBlock.HONEY_LEVEL, 4)},
+        };
+        for (BlockState[] bite : bites) {
+            helper.setBlock(new BlockPos(5, FLOOR, 7), Blocks.DIRT);
+            helper.setBlock(spot, bite[0]);
+            fly.nextSweetTick = 0; // bez czekania na następne szukanie
+            helper.assertTrue(foods(fly).size() == 1, "nie widzi: " + bite[0]);
+            helper.assertTrue(MuchaServer.obey(fly, eat) && helper.getBlockState(spot).equals(bite[1]),
+                "zły kęs: " + bite[0] + " -> " + helper.getBlockState(spot));
+        }
+        helper.setBlock(spot, bites[0][1]);
+        fly.nextSweetTick = 0;
+        helper.assertTrue(foods(fly).isEmpty(), "czuje krzak bez jagód");
+        helper.assertTrue(fly.isInvulnerableTo(fly.damageSources().sweetBerryBush()), "krzak ją rani");
+        helper.succeed();
+    }
+
+    private static List<JsonObject> foods(FlyBody fly) {
+        List<JsonObject> found = new ArrayList<>();
+        for (JsonElement element : Senses.vision(fly, 4).getAsJsonArray("objects")) {
+            JsonObject row = element.getAsJsonObject();
+            if (row.get("kind").getAsString().equals("food")) found.add(row);
+        }
+        return found;
+    }
+
+    private static ItemEntity drop(GameTestHelper helper, ItemStack stack, double x, double y, double z) {
+        Vec3 where = at(helper, x, y, z);
+        ItemEntity item = new ItemEntity(helper.getLevel(), where.x, where.y, where.z, stack, 0.0, 0.0, 0.0);
+        helper.getLevel().addFreshEntity(item);
+        return item;
+    }
+
     /** Nawet po silnym trafieniu ta sama Mucha przekazuje bodziec i nie czeka na odrodzenie. */
     @GameTest(template = ROOM, batch = ALONE + "_9", timeoutTicks = 300)
     public static void czuje_cios_bez_smierci(GameTestHelper helper) {
@@ -458,6 +529,22 @@ public final class FlyTests {
             .thenExecute(() -> helper.assertTrue(fly.getYRot() < 0.0F, "nie skręca w lewo"))
             .thenIdle(25)
             .thenExecute(() -> helper.assertTrue(fly.order() == FlyBody.Order.STAY, "leci bez mózgu"))
+            .thenSucceed();
+    }
+
+    /** Gdy neurony ścigają coś, co leży niżej, ciało leci też w dół; bez celu trzyma wysokość. */
+    @GameTest(template = ROOM, timeoutTicks = 200)
+    public static void leci_do_tego_co_ma_przed_oczami(GameTestHelper helper) {
+        FlyBody low = fly(helper, 3.5, 4.0, 1.5, true);
+        FlyBody level = fly(helper, 7.5, 4.0, 1.5, true);
+        double start = low.getY();
+        helper.startSequence()
+            .thenExecuteFor(12, () -> {
+                low.steer(new FlyBody.Steering(0.0F, 0.0F, 1.0F, 0.0F, false, false, 1.0F, -3.0F));
+                level.steer(new FlyBody.Steering(0.0F, 0.0F, 1.0F, 0.0F, false, false, 0.0F, -3.0F));
+            })
+            .thenExecute(() -> helper.assertTrue(low.getY() < start - 0.8 && level.getY() > start - 0.3,
+                "wysokość: " + (low.getY() - start) + " i " + (level.getY() - start)))
             .thenSucceed();
     }
 
@@ -539,7 +626,7 @@ public final class FlyTests {
         helper.succeed();
     }
 
-    /** Prawdziwy mózg: podlatuje do stojącego gracza, ucieka przed biegnącym i je cukier. */
+    /** Prawdziwy mózg: podlatuje do stojącego gracza, ucieka przed biegnącym, je cukier z ręki i sama znajduje leżący. */
     @GameTest(template = ROOM, batch = ALONE + "_11", timeoutTicks = 10_000_000)
     public static void prawdziwe_neurony(GameTestHelper helper) {
         if (!NEURONS) {
@@ -561,6 +648,7 @@ public final class FlyTests {
         int[] stage = {0};
         int[] ticks = {0};
         double[] closest = {99.0};
+        ItemEntity[] lying = {null};
         StringBuilder track = new StringBuilder();
         helper.startSequence().thenWaitUntil(() -> {
             LockSupport.parkNanos(48_000_000L); // mózg żyje w prawdziwym czasie, więc gra też musi
@@ -570,7 +658,9 @@ public final class FlyTests {
                     stage[0], fly.order(), fly.onGround(), Math.round(Senses.azimuth(fly, player.position())),
                     Math.round(fly.distanceTo(player)), Math.round(Senses.altitude(fly)), fly.hasLineOfSight(player));
             }
-            if (ticks[0] > 900) helper.fail("etap neuronów " + stage[0] + ", najbliżej " + closest[0]);
+            // Zwykłe fail() w thenWaitUntil znaczy „czekaj dalej”, więc test wisiałby bez końca.
+            if (ticks[0] > (stage[0] == 4 ? 1200 : 900))
+                throw new IllegalStateException("etap neuronów " + stage[0] + ", najbliżej " + closest[0]);
             double distance = fly.distanceTo(player);
             boolean done = switch (stage[0]) {
                 case 0 -> fly.order() == FlyBody.Order.STEER; // połączona i steruje nią sieć
@@ -599,7 +689,20 @@ public final class FlyTests {
                     fly.interact(player, InteractionHand.MAIN_HAND);
                     yield player.getMainHandItem().getCount() < 16;
                 }
-                case 4 -> { // pół minuty zwykłego życia obok stojącego gracza
+                case 4 -> { // gracz odszedł, a cukier leży na trawie 6 kratek dalej
+                    if (ticks[0] == 1) {
+                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        player.moveTo(start.x, start.y, start.z + 18.0);
+                        Vec3 there = fly.position().add(Vec3.directionFromRotation(0.0F, fly.getYRot() + 60.0F).scale(6.0));
+                        lying[0] = new ItemEntity(helper.getLevel(), there.x, start.y, there.z, new ItemStack(Items.SUGAR, 16), 0.0, 0.0, 0.0);
+                        lying[0].setNeverPickUp();
+                        helper.getLevel().addFreshEntity(lying[0]);
+                    }
+                    if (lying[0].getItem().getCount() == 16) yield false;
+                    lying[0].discard();
+                    yield true;
+                }
+                case 5 -> { // pół minuty zwykłego życia obok stojącego gracza
                     if (ticks[0] == 1) {
                         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                         player.moveTo(start.x, start.y, start.z);
@@ -613,12 +716,12 @@ public final class FlyTests {
                 }
                 default -> true;
             };
-            if (done && stage[0] < 5) {
+            if (done && stage[0] < 6) {
                 Mucha.LOG.info("NEURONY etap {} po {} s, odległość {}, droga co 1 s:{}", stage[0], ticks[0] / 20.0, fly.distanceTo(player), track);
                 stage[0]++;
                 ticks[0] = 0;
             }
-            helper.assertTrue(stage[0] == 5, "etap neuronów " + stage[0]);
+            helper.assertTrue(stage[0] == 6, "etap neuronów " + stage[0]);
         }).thenExecute(() -> {
             leave(player);
             forget(helper, fly);

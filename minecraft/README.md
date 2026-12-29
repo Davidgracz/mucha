@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.6.1.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.7.0.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
@@ -26,7 +26,7 @@ Bez połączenia mucha siada w najbliższym bezpiecznym miejscu i śpi. Mod sam 
 Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 
 - **`"options"` (domyślny):** co 3 sekundy sieć wybiera jedną z możliwości podanych przez kod.
-- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0, a do pełnych zmysłów 0.5.0 (czucie obrotu i pora dnia od 0.6.2); ze starszym niż 0.3.0 bot sam wraca do wyboru z listy.
+- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0, a do pełnych zmysłów 0.5.0 (czucie obrotu i pora dnia od 0.6.2, słodkie ze świata od 0.7.0); ze starszym niż 0.3.0 bot sam wraca do wyboru z listy.
 
 | Co się dzieje w grze | Neurony zmysłów | Neurony ruchu | Skutek |
 |---|---|---|---|
@@ -36,6 +36,7 @@ Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 | zbliża się ściana albo ziemia | LPLC4 | DNp07, DNp10 | ląduje |
 | czuje cukier albo gorycz | LB3, LB2d, LB1 | MN9 i 7 innych typów | wysuwa ssawkę i je, albo nie |
 | jest głodna albo najedzona | ISN (mało cukru we krwi), DILP i DH44 (dużo) | te same: różnica ISN i DILP to apetyt | szuka słodkiego i je, albo nie |
+| jest głodna | 43 neurony oktopaminowe (`OA-*`) | te same: ich aktywność zwiększa czułość DNp09 i DNg02 | mniej siedzi, szybciej lata |
 | ktoś jest blisko | węch: każdy ma własną, stałą woń z 6 rodzajów receptorów ORN | - | sieć ma po czym poznać osobę |
 | kroki, wiadomość na czacie, pęd powietrza | JO | - | wpływa tylko przez sieć |
 | światło, zimno, upał, deszcz, susza | oczka, TRN, HRN | - | wpływa tylko przez sieć |
@@ -53,6 +54,8 @@ W zwykłej scenie reaguje ok. 28% ze 139 tys. neuronów; przed dodaniem obrazu i
 **Trafienia.** W trybie `neurons` pole `vision.hurt` podaje kierunek uderzenia w stopniach. Gdy przed kolejnym obliczeniem ruchu przyjdzie kilka klatek, bot bierze najnowszy obraz i raz przekazuje kierunek ostatniego trafienia. Po 2 sekundach sygnał wygasa. Kod zamienia trafienie na bodźce dotyku i zbliżania się obiektu. O ucieczce decyduje aktywność sieci odczytana według dotychczasowego progu. Test odbioru klatek można uruchomić przez `python tests/minecraft_vision_buffer_test.py`.
 
 **Głód.** Kod podaje tylko poziom cukru we krwi: spada z czasem, w locie dwa razy szybciej (pełny brzuch starcza na 4 minuty lotu), a posiłek podnosi go o połowę. O tym, czy słodkie ją ciągnie i smakuje, decyduje aktywność neuronów głodu i sytości. Konektom nie zawiera hormonów, więc ich działanie to uproszczenie modelu. Co jest z danych, a co z modelu: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
+
+**Słodkie ze świata od 0.7.0.** Głodna Mucha zauważa do 8 kratek słodkie rzeczy na ziemi, dojrzałe krzaki jagód, świecące jagody, ciasto i ule z miodem, o ile nic ich nie zasłania. Leci do nich, gdy sieć skręci w ich stronę, i je, gdy wysunie ssawkę. Zjada jedną sztukę, jagody z krzaka, kawałek ciasta albo jeden poziom miodu. Złote jabłka zostawia. Krzak jej nie rani. Gdy reguła `mobGriefing` jest wyłączona, nie rusza bloków.
 
 **Co dalej robi kod:** mierzy odległości i kąty, sam wskazuje sieci obiekty i to, co szybko nadlatuje (z samego obrazu ta sieć ich nie rozpoznaje), ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
 
@@ -133,8 +136,8 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 |---|---|
 | `senses` | `busy`, `night`, `rain`, `hurt`, `voice` (czy ktoś usłyszy jej głos), `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
 | `chat` | `id`, `name`, `text` |
-| `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt`, `speed`, `warmth`, `dry`, `image` (base64, 3 × 216 bajtów: jasność, ruch w prawo, ruch w górę) |
-| `touch` | `kind`: `offer`, `fed`, `pet`, `hit` (`kill` tylko w starszych wersjach), `id`, `name` (bez nich: krzywda bez winnego) |
+| `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `rise`, `food`; `kind` `food` to słodkie ze świata), `surface`, `air`, `light`, `rain`, `fire`, `hurt`, `speed`, `warmth`, `dry`, `image` (base64, 3 × 216 bajtów: jasność, ruch w prawo, ruch w górę) |
+| `touch` | `kind`: `offer`, `fed`, `pet`, `hit` (`kill` tylko w starszych wersjach), `id`, `name` (bez nich: krzywda bez winnego albo jedzenie znalezione w świecie) |
 | `link` | `id`, `name` |
 
 | Od Muchy | Działanie |
@@ -142,10 +145,10 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `fly_to` z `x`, `y`, `z` | leci do punktu, najdalej 48 bloków |
 | `approach` z `player` | leci do gracza |
 | `land`, `stay` | siada, zostaje |
-| `eat` z `player` | zjada jedną sztukę z ręki gracza |
+| `eat` z `player` | zjada jedną sztukę z ręki gracza; bez `player` słodkie ze świata, najdalej 2,5 kratki od niej |
 | `emote` z `mood` | `happy`, `angry` albo `refuse` |
 | `look` z `seconds` | mod ma przez tyle sekund przysyłać `vision` |
-| `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff` oraz `appetite`, `sugar`, `activity`, `alarm`, `hit_signal` | sterowanie ważne przez sekundę i dane do panelu |
+| `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff`, `aim` i `rise` (jak mocno i o ile w górę lecieć do ściganego celu) oraz `appetite`, `sugar`, `activity`, `alarm`, `hit_signal` | sterowanie ważne przez sekundę i dane do panelu |
 | `link_code` z `player`, `code`; `linked` z `player`, `name` | wiadomość tylko dla tego gracza |
 | `say` z `text` | czat i dymek nad głową; bot go teraz nie używa |
 | `bubble` z `text` | sam dymek: odpowiedzi w grze i to, co Mucha mówi na kanale głosowym Discorda |
@@ -163,7 +166,7 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 26 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 28 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka, je z ręki i sama znajduje cukier na ziemi. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 

@@ -42,9 +42,9 @@ from types import SimpleNamespace
 from typing import Callable
 
 from . import minecraft_voice
-from .fly_circuits import ESCAPE_Z, FlyCircuits, Movement
+from .fly_circuits import ESCAPE_Z, TAKEOFF_Z, FlyCircuits, Movement
 from .fly_eyes import Image
-from .minecraft_senses import BODY, STRONGEST, blood_sugar, feel, see, smell_and_hear
+from .minecraft_senses import BODY, STRONGEST, ahead, blood_sugar, feel, see, smell_and_hear
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -99,6 +99,8 @@ BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
 TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
 PET_SECONDS = 1.0
 SWALLOW_SECONDS = 3.0
+TOUCH = 1.0             # z tylu kratek dotyka jedzenia, które leży w świecie
+SMELL_RANGE = 8.0
 HIT_LOOKS = 10           # tyle spojrzeń (ok. 2 s) po ciosie trafia do dziennika
 SWEET_PULL = 1.0        # o tyle mocniej ciągnie ją do słodkiego przy pełnym apetycie
 VOICE_SECONDS = 1.0     # tak długo słyszy czyjąś wiadomość
@@ -274,6 +276,7 @@ class MinecraftMind:
         self._eyes = asyncio.Event()
         self._seen = -math.inf
         self._taste: dict | None = None
+        self._ahead = (0.0, 0.0)
         self._scents: dict[int, list[str]] = {}
         self._petted = -math.inf
         self._swallowed = -math.inf
@@ -526,6 +529,13 @@ class MinecraftMind:
             row = dict(row)
             if row.get("kind") == "monster":
                 row["pull"], row["fear"] = 0.0, 1.5
+            elif row.get("kind") == "food":
+                # Słodkie na ziemi albo krzaku. Bez apetytu jest jej obojętne.
+                row["pull"], row["fear"] = (1.0 + SWEET_PULL) * appetite, 0.0
+                smell = max(smell, STRONGEST * appetite * _closeness(row["distance"], SMELL_RANGE))
+                if self._taste is None and float(row["distance"]) < TOUCH:
+                    self._taste = {"kind": "sugar", "player": None, "name": "nikogo, znalazła sama",
+                                   "until": now + TASTE_SECONDS}
             else:
                 who = self.who_is(row.get("id"))
                 feeling = 0.0 if who is None else self.client._user_affinity(who)
@@ -536,8 +546,9 @@ class MinecraftMind:
                     row["scent"] = self._scent(who)
                 if row.get("food") is True:
                     row["pull"] *= 1.0 + SWEET_PULL * appetite
-                    smell = max(smell, STRONGEST * appetite * _closeness(row["distance"], 8.0))
+                    smell = max(smell, STRONGEST * appetite * _closeness(row["distance"], SMELL_RANGE))
             objects.append(row)
+        self._ahead = ahead(objects)
         inputs = see(objects, max(0.2, min(1.0, float(vision.get("light", 1.0)))))
         for extra in (feel(vision), smell_and_hear(objects)):
             for key, sides in extra.items():
@@ -575,8 +586,12 @@ class MinecraftMind:
 
     async def _steer(self, movement: Movement, vision: dict) -> None:
         send = self.client.minecraft.send
+        # Neurony pościgu znaczą lot do tego, co ma przed oczami, więc także w dół albo w górę.
+        clear, rise = self._ahead
+        chase = max(movement.levels["pursuit:left"], movement.levels["pursuit:right"]) / TAKEOFF_Z
         await send(
-            "steer", turn=round(movement.turn, 3), speed=round(movement.speed, 3),
+            "steer", aim=round(clear * max(0.0, min(1.0, chase)), 3), rise=round(rise, 2),
+            turn=round(movement.turn, 3), speed=round(movement.speed, 3),
             lift=round(movement.lift, 3), escape=round(movement.escape, 3),
             land=movement.land, takeoff=movement.takeoff,
             # Panel tylko odczytuje bieżącą decyzję. Ponowny odczyt cukru zmieniłby stan.
@@ -646,9 +661,14 @@ class MinecraftMind:
         if feed:
             self._taste = None
             self._last_choice = f"je od: {taste['name']}"
-            await self.client.minecraft.send("eat", player=taste["player"])
+            if taste["player"] is None:
+                await self.client.minecraft.send("eat")
+            else:
+                await self.client.minecraft.send("eat", player=taste["player"])
         elif time.monotonic() > taste["until"]:
             self._taste = None
+            if taste["player"] is None:
+                return
             self._last_choice = f"nie chce jeść od: {taste['name']}"
             await self.client.minecraft.send("emote", mood="refuse")
 
@@ -676,6 +696,10 @@ class MinecraftMind:
         if person is None:
             if kind in ("hit", "kill"):
                 await self._harmed(0.25 if kind == "kill" else 0.05)
+            elif kind == "fed":
+                self._energy = min(1.0, self._blood_sugar() + MEAL)
+                self._swallowed = time.monotonic()
+                await self._found_food(FED[3])
         elif kind == "offer":
             await self._offered(person, str(data["id"]), data.get("taste") == "bitter")
         elif kind == "fed":
@@ -693,7 +717,7 @@ class MinecraftMind:
         client = self.client
         if self._flying():
             # Sam smak na języku. Zje, jeśli sieć wysunie ssawkę.
-            if self._taste is None:
+            if self._taste is None or self._taste["player"] is None:
                 self._taste = {
                     "kind": "bitter" if bitter else "sugar", "player": uuid_text,
                     "name": person.display_name, "until": time.monotonic() + TASTE_SECONDS,
@@ -757,6 +781,16 @@ class MinecraftMind:
             client.brain.reward(-penalty, action=action, trace=trace)
             client.brain.step(1)
         client._record_reward(-penalty, action, "minecraft_harm")
+
+    async def _found_food(self, reward: float) -> None:
+        """Zjadła coś sama: nagroda za to, co właśnie robiła, bez sympatii do nikogo."""
+        client = self.client
+        action, trace = self._recent_act()
+        async with client._brain_lock:
+            client.brain.reward(reward, action=action, trace=trace)
+            client.brain.step(1)
+        client._record_reward(reward, action, "minecraft_food")
+        await client.minecraft.send("emote", mood="happy")
 
     # ---- łączenie kont ---------------------------------------------------------
 

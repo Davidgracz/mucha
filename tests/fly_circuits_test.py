@@ -200,6 +200,52 @@ async def mind_uses_neurons(brain, body):
     assert mind._stimuli(sweet)["sated"][0] > mind._stimuli(sweet)["starved"][0] > 0
     mind._energy = 0.0
 
+    # Słodkie leżące w świecie: przyciąga tylko głodną, smak czuć po dotknięciu, a posiłek
+    # nie buduje sympatii do nikogo.
+    berry = dict(kind="food", food=True, azimuth=-20.0, distance=3.0, closing=2.0, size=1.0, rise=-2.0)
+    bush = {**vision, "objects": [berry]}
+    for appetite in (0.0, 1.0):
+        body.appetite = appetite
+        pull[appetite] = mind._stimuli(bush)
+        assert mind._taste is None and pull[appetite]["loom"] == (0.0, 0.0) and "sound" not in pull[appetite]
+        assert (mind._ahead[0] > 0.9) == (appetite == 1.0)
+    assert pull[0.0]["object"] == (0.0, 0.0) and pull[0.0]["smell"][0] == 0.0
+    assert pull[1.0]["object"][0] > pull[1.0]["object"][1] > 0 and pull[1.0]["smell"][0] > 0
+    assert mind._ahead[1] == -2.0
+    levels = {f"{k}:{s}": 0.0 for k in ("escape", "pursuit") for s in ("left", "right")}
+    calm = body.tick({})
+    for chase, aim in ((0.0, 0.0), (9.0, round(mind._ahead[0], 3))):
+        calm.levels.update(levels, **{"pursuit:left": chase})
+        calm.feed = False
+        await mind._steer(calm, bush)
+        assert sent[-1][1]["aim"] == aim and sent[-1][1]["rise"] == -2.0
+    near = mind._stimuli({**bush, "objects": [{**berry, "distance": 0.5}]})
+    assert near["sugar"][0] > 0 and near["mouth"][0] > 0 and mind._taste["player"] is None
+    calm.feed = True
+    await mind._steer(calm, bush)
+    assert ("eat", {}) in sent and mind._taste is None
+    energy, rewards = mind._energy, []
+    old = brain.reward, brain.step
+    brain.reward, brain.step = lambda value, **_: rewards.append(value), lambda ticks=1: None
+    client._brain_lock, client._record_reward = asyncio.Lock(), lambda *_: None
+    await mind._touched({"type": "touch", "kind": "fed"})
+    brain.reward, brain.step = old
+    assert mind._energy > energy and rewards == [0.12] and not affinity
+    mind._energy, mind._swallowed = 0.0, -float("inf")
+    sent.clear()
+
+    # Głód wzmaga ruch tylko przez neurony oktopaminowe: bez hormonu ten sam odczyt nie budzi.
+    levels = {**calm.levels, "pursuit:left": 1.0, "pursuit:right": 0.0, "power:left": 0.0, "power:right": 0.0}
+    rested, hungry = body._decode(levels, 0.0, 0.0), body._decode(levels, 1.0, 0.8)
+    assert not rested.takeoff and hungry.takeoff and hungry.speed > rested.speed
+    assert not body._decode({**levels, "pursuit:left": 0.0}, 1.0, 0.8).takeoff, "sam głód nie może kazać wstać"
+    for energy, low, high in ((1.0, 0.0, 0.2), (0.0, 0.6, 0.9)):
+        body.arousal = 0.4
+        for _ in range(150):
+            hormones = body.tick(blood_sugar(energy))
+        assert low <= hormones.arousal <= high, (energy, hormones.arousal)
+    await mind.receive(vision)  # świeży obraz: tamte kroki trwały dłużej, niż jest ważny
+
     # Smak trafia na język, a je dopiero, gdy sieć wysunie ssawkę.
     affinity.clear()
     person = SimpleNamespace(id=who, display_name="Ala", bot=False)
@@ -217,7 +263,7 @@ async def mind_uses_neurons(brain, body):
     assert ("eat", {"player": ALA}) in sent and mind._taste is None
     steer = next(data for kind, data in sent if kind == "steer")
     assert set(steer) == {"turn", "speed", "lift", "escape", "land", "takeoff",
-                          "appetite", "sugar", "hit_signal", "alarm", "activity"}
+                          "appetite", "sugar", "hit_signal", "alarm", "activity", "aim", "rise"}
     assert steer["hit_signal"] is False
     assert 0 <= steer["appetite"] <= 1 and 0 <= steer["sugar"] <= 1
     assert steer["alarm"] >= 0 and 0 <= steer["activity"] <= 1

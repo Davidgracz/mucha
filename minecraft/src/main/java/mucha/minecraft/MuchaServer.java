@@ -222,7 +222,7 @@ final class MuchaServer {
                 return Voice.receive(fly, message);
             }
             case "eat" -> {
-                return eat(fly, player(fly, message));
+                return message.has("player") ? eat(fly, player(fly, message)) : Sweets.eat(fly);
             }
             case "emote" -> {
                 return emote(fly, text(message, "mood"));
@@ -232,7 +232,8 @@ final class MuchaServer {
                 fly.report.brain(message);
                 fly.steer(new FlyBody.Steering(
                     unit(message, "turn"), unit(message, "speed"), unit(message, "lift"), unit(message, "escape"),
-                    flag(message, "land"), flag(message, "takeoff")));
+                    flag(message, "land"), flag(message, "takeoff"),
+                    unit(message, "aim"), (float) finite(number(message, "rise"))));
             }
             case "land" -> fly.land();
             case "stay" -> fly.stay();
@@ -247,6 +248,10 @@ final class MuchaServer {
     private static float unit(JsonObject message, String key) {
         double value = number(message, key);
         return Double.isFinite(value) ? (float) Math.clamp(value, -1.0, 1.0) : 0.0F;
+    }
+
+    private static double finite(double value) {
+        return Double.isFinite(value) ? Math.clamp(value, -32.0, 32.0) : 0.0;
     }
 
     static boolean flag(JsonObject message, String key) {

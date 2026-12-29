@@ -21,6 +21,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
@@ -141,6 +142,10 @@ final class Senses {
             JsonObject row = object("monster", monster, fly, ticks, seen);
             if (row != null) objects.add(row);
         }
+        for (Sweets.Source sweet : Sweets.near(fly)) {
+            if (!sweet.visible(fly)) continue;
+            objects.add(object("food", sweet.id(), sweet.box(), sweet.box().getCenter(), fly, ticks, seen));
+        }
         fly.distances = seen;
         vision.add("objects", objects);
 
@@ -176,16 +181,22 @@ final class Senses {
 
     @Nullable private static JsonObject object(String kind, LivingEntity entity, FlyBody fly, int ticks, Map<UUID, Double> seen) {
         if (!fly.hasLineOfSight(entity)) return null;
+        return object(kind, entity.getUUID(), entity.getBoundingBox(), entity.getEyePosition(), fly, ticks, seen);
+    }
+
+    private static JsonObject object(String kind, UUID id, AABB box, Vec3 face, FlyBody fly, int ticks, Map<UUID, Double> seen) {
         // Liczy się najbliższa część ciała, a nie stopy.
-        double distance = Math.sqrt(entity.getBoundingBox().distanceToSqr(fly.getEyePosition()));
-        Double before = fly.distances.get(entity.getUUID());
-        seen.put(entity.getUUID(), distance);
+        double distance = Math.sqrt(box.distanceToSqr(fly.getEyePosition()));
+        Double before = fly.distances.get(id);
+        seen.put(id, distance);
         JsonObject row = new JsonObject();
         row.addProperty("kind", kind);
-        row.addProperty("azimuth", azimuth(fly, entity.position()));
+        if (kind.equals("food")) row.addProperty("food", true);
+        row.addProperty("azimuth", azimuth(fly, face));
         row.addProperty("distance", distance);
         row.addProperty("closing", before == null ? 0.0 : (before - distance) * 20.0 / ticks);
-        row.addProperty("size", entity.getBbHeight());
+        row.addProperty("size", box.getYsize());
+        row.addProperty("rise", face.y - fly.getEyeY());
         return row;
     }
 

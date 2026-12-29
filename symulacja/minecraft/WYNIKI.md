@@ -1,5 +1,60 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Słodkie ze świata i ruchliwość z głodu, 29.12.2026
+
+### Szukanie słodkiego
+
+Skrypt: `zapach.py szukanie`. Cukier albo krzak jagód leży do 6 kratek od niej, próba trwa 40 s. Ziarna 11-13 nie były używane przy dobieraniu, każda komórka to 8 prób na ziarno.
+
+| Warunek | Zjadła |
+|---|---|
+| głodna, sam cukier | 22 z 24 |
+| głodna, cukier, obok stoi gracz | 24 z 24 |
+| w połowie głodna, cukier | 8 z 8 |
+| głodna, krzak jagód, obok stoi gracz | 8 z 8 |
+| głodna, cukier widoczny, ale bez zapachu | 6 z 8 |
+| głodna, cukier niewidoczny i bez zapachu | 0 z 8, ani razu nie dotknęła |
+| **najedzona**, cukier, bez gracza i z graczem | **0 z 32**, ani razu nie dotknęła |
+| głodna, ale ciało trzyma stałą wysokość | 1 z 8 |
+| sieć przetasowana, z graczem i bez | 0 z 16, dotknęła 5 razy |
+
+Kierunek dają oczy, nie nos. Różnica zapachu między lewą a prawą stroną nie skręca tej sieci, zapach tylko przyspiesza lot.
+
+### Ruchliwość z głodu
+
+U głodnej muchy hormon głodu pobudza neurony oktopaminowe, a insulina je hamuje. Bez nich głód nie wzmaga ruchu ([Yang i in. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4413307), [Yu i in. 2016](https://elifesciences.org/articles/15693)). W danych są 43 takie neurony (`OA-*`).
+
+**Same połączenia nie wystarczają.** Pobudzenie `OA-*` bez niczego więcej wyglądało dobrze na ziarnach 11-14 (głodna siedziała 5% zamiast 19% czasu), ale na ziarnach 21-24 efekt zniknął (57% i 47%). Prawie nie łączą się one wprost z neuronami ruchu (9 połączeń). Oktopamina zmienia czułość innych neuronów, a tego mapa połączeń nie opisuje. Dlatego ze zmierzonej aktywności `OA-*` liczone jest pobudzenie. Dodaje się ono do odczytu neuronów startu i siły lotu, najwyżej 1,5 odchylenia (`WAKE`). Sam głód nie każe wstać: próg startu to 2.
+
+Skrypt: `ruchliwosc.py`, 90 s swobodnego lotu bez niczego słodkiego. Siłę 1,5 wybrano na ziarnach 31-34, ziarna 51-53 są nowe.
+
+| Warunek | Siedzi, ziarna 31-34 | Siedzi, 51-53 | Droga na minutę, 31-34 | Droga, 51-53 |
+|---|---|---|---|---|
+| najedzona | 27% | 40% | 107 m | 91 m |
+| w połowie głodna | - | 32% | - | 116 m |
+| **głodna** | **5%** | **4%** | **163 m** | **169 m** |
+| głodna, oktopamina nie działa | 20% | 18% | 123 m | 128 m |
+| najedzona, `OA-*` pobudzone sztucznie | 0% | 3% | 182 m | 173 m |
+
+- Obok stojącego gracza Mucha i tak prawie nie siada, więc różnica jest mała: 298 zamiast 270 m na minutę (ziarna 41-43). Płoszy się podobnie: 32% czasu głodna, 31% najedzona.
+- Do słodkiego trafia dalej: z tą zmianą zjadła 37 z 40 porcji (ziarna 41-45).
+- `glod.py` (ziarna 6-8) daje to samo co przedtem: głodna 36 z 36 razy do cukru i 18 z 18 zjada, najedzona 0 z 18.
+- Sieć przetasowana (jedno ziarno) nie siada nigdy, a pobudzenie też przyspiesza jej lot. Ta część działa więc przez dodany hormon, nie dzięki układowi połączeń.
+- Długość siedzenia bardzo zależy od ziarna: najedzona siedziała od 8% do 63% czasu.
+
+### Co z konektomu, a co z modelu
+
+| Z danych FlyWire | Uproszczenie modelu |
+|---|---|
+| neurony wzroku, węchu, smaku, ssawki, głodu i `OA-*` oraz ich połączenia | gra wskazuje sieci, co jest słodkie i gdzie leży |
+| skręt w stronę słodkiego i wysunięcie ssawki | przyciąganie rośnie z apetytem; u najedzonej jest zerowe |
+| | małe jedzenie widać z daleka jak duże. Bez tego przy graczu zjadła 1 z 16, bo gracz wygrywał |
+| | ciało leci też w dół albo w górę do tego, co ściga: sieć steruje tylko skrętem |
+| | oktopamina: pobudzenie przez hormon, siła i tempo działania |
+| | smak utrzymuje się 6 s, ugryźć można z 2,5 kratki |
+
+**Czego nadal brak:** gdy w zasięgu 8 kratek nie ma nic słodkiego, głodna lata więcej, ale bez kierunku. Nie pamięta, gdzie było jedzenie.
+
 ## Więcej neuronów: czucie ciała i siła połączeń, 29.12.2026
 
 **Nowe zmysły.** Wcześniej milczały neurony, którymi mucha czuje własne ciało. Teraz dostają bodźce: przezmianki (398, lot i szybkość obrotu), skrzydła (80, lot), nogi (86, siedzenie), czułki JO-F (205, cios i deszcz) i JO-D (53, wiatr), kołki smakowe (146) i gardło (50, jedzenie), pozostałe termometry i higrometry (42), dwutlenek węgla (67, oddech gracza do 3 kratek) i zegar dobowy (48, pora dnia).

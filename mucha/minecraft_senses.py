@@ -27,6 +27,17 @@ def _sides(azimuth: float) -> tuple[float, float]:
     return 1.0 - right, right
 
 
+def _angle(item: dict) -> float:
+    return 2.0 * math.atan(float(item["size"]) / (2.0 * max(0.3, float(item["distance"]))))
+
+
+def _pull(item: dict) -> float:
+    """Jak bardzo coś przyciąga wzrok. Małe słabiej, chyba że pachnie jedzeniem: zapach
+    wyostrza u muchy wzrok na małe przedmioty."""
+    clear = 1.0 if item.get("kind") == "food" else min(1.0, _angle(item) / SMALL)
+    return float(item.get("pull", 1.0)) * clear
+
+
 def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float]]:
     """objects: azimuth (stopnie, + w prawo), distance, closing (kratki/s), size, kind.
 
@@ -36,9 +47,9 @@ def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float
     for item in objects:
         distance = max(0.3, float(item["distance"]))
         size = float(item["size"])
-        angle = 2.0 * math.atan(size / (2.0 * distance))
+        angle = _angle(item)
         growth = max(0.0, size * float(item["closing"]) / (distance ** 2 + size ** 2 / 4))
-        pull = float(item.get("pull", 1.0)) * min(1.0, angle / 0.15)
+        pull = _pull(item)
         fear = float(item.get("fear", 1.0)) * max(0.0, growth - 0.15)
         for side, share in enumerate(_sides(float(item["azimuth"]))):
             chase[side] += OBJECT * pull * share
@@ -52,10 +63,24 @@ def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float
     }
 
 
+def ahead(objects: list[dict]) -> tuple[float, float]:
+    """Co ma przed oczami: jak wyraźnie (0..1) i o ile kratek wyżej to jest (rise z moda 0.7.0)."""
+    best, clear, rise = 0.0, 0.0, 0.0
+    for item in objects:
+        if item.get("rise") is None:
+            continue
+        pull = _pull(item)
+        front = max(0.0, math.cos(math.radians(float(item["azimuth"]))))
+        seen = pull * front
+        if seen > best:
+            best, clear, rise = seen, min(1.0, pull) * front, float(item["rise"])
+    return clear, rise
+
+
 def blood_sugar(energy: float) -> dict[str, tuple[float, float]]:
-    """Cukier we krwi 0..1: mało pobudza neurony głodu, dużo neurony sytości."""
+    """Cukier we krwi 0..1: mało pobudza neurony głodu i oktopaminowe, dużo neurony sytości."""
     low, high = GLUCOSE * (1.0 - energy), GLUCOSE * energy
-    return {"starved": (low, low), "sated": (high, high)}
+    return {"starved": (low, low), "wake": (low, low), "sated": (high, high)}
 
 
 def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:
@@ -81,7 +106,7 @@ def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:
             add("breath", 0.2 * breath, azimuth)
         moving = min(1.0, abs(float(item["closing"])) / 5.0)
         loud = moving * max(0.0, 1.0 - distance / STEPS_RANGE)
-        if loud > 0.0:
+        if loud > 0.0 and item.get("kind") != "food":
             add("sound", 0.3 * loud, azimuth)
     return inputs
 

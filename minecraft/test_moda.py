@@ -24,7 +24,7 @@ from mucha.discord_bot import MuchaClient
 DISCORD = SimpleNamespace(id=111111111111111111, display_name="Ktoś z Discorda", bot=False)
 NEURONS = "neurony" in sys.argv[1:]  # druga próba: ruch z prawdziwych neuronów
 TOKEN_ENV = "MUCHA_MINECRAFT_TOKEN"
-LIMIT = 180
+LIMIT = 260
 
 
 def make_client(folder):
@@ -116,6 +116,7 @@ async def main():
         client = make_client(folder)
         if NEURONS:
             client.minecraft_mind._neurons = True
+            client.minecraft_mind._blood_sugar = lambda: 0.0  # zawsze głodna: je w dwóch etapach
         assert await client.minecraft.start()
         client.minecraft_mind.start()
         try:

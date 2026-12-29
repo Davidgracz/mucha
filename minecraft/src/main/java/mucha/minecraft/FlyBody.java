@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -87,6 +89,9 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Nullable private Vec3 bumpFrom;
     /** Odległości z poprzedniego spojrzenia, żeby zmierzyć szybkość zbliżania. */
     Map<UUID, Double> distances = Map.of();
+    /** Najbliższe słodkie rośliny i bloki; szukanie co sekundę, a nie przy każdym spojrzeniu. */
+    @Nullable BlockPos sweetBlock;
+    int nextSweetTick;
     /** Poprzednie spojrzenie, do policzenia ruchu obrazu. */
     @Nullable Eyes.Pose lastLook;
     @Nullable private Steering steering;
@@ -139,8 +144,16 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
 
     // ---- lot z neuronów ----------------------------------------------------
 
-    /** Odczyt neuronów ruchu: skręt i ucieczka w prawo dodatnie, wszystko w -1..1. */
-    record Steering(float turn, float speed, float lift, float escape, boolean land, boolean takeoff) {}
+    /**
+     * Odczyt neuronów ruchu: skręt i ucieczka w prawo dodatnie, wszystko w -1..1.
+     *
+     * <p>aim: na ile leci prosto do tego, co ma przed oczami; rise: o ile kratek wyżej to jest.
+     */
+    record Steering(float turn, float speed, float lift, float escape, boolean land, boolean takeoff, float aim, float rise) {
+        Steering(float turn, float speed, float lift, float escape, boolean land, boolean takeoff) {
+            this(turn, speed, lift, escape, land, takeoff, 0.0F, 0.0F);
+        }
+    }
 
     /**
      * Mózg nie podaje celu, tylko skręt, prędkość i siłę lotu. Ciało dba już tylko o to,
@@ -196,7 +209,9 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         double speed = fleeing ? 0.4 : 0.05 + 0.15 * steering.speed;
         double height = Senses.altitude(this);
         double wanted = 2.0 + 2.0 * steering.lift + (fleeing ? 1.5 : 0.0);
-        double climb = Mth.clamp((wanted - height) * 0.1, -0.12, 0.15);
+        double higher = wanted - height;
+        if (!fleeing) higher = Mth.lerp(steering.aim, higher, steering.rise);
+        double climb = Mth.clamp(higher * 0.1, -0.12, 0.15);
         if (tickCount <= hopEnds) climb = 0.15;
         if (!Senses.clear(this, ahead, 1.0 + speed * 5.0)) {
             if (Senses.clear(this, ahead.add(0.0, 0.8, 0.0).normalize(), 2.0)) {
@@ -260,6 +275,17 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Override
     public void setHealth(float value) {
         super.setHealth(getMaxHealth());
+    }
+
+    /** Kolce krzaka jagód nie szkodzą owadom, w grze tak samo mają pszczoły. */
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypes.SWEET_BERRY_BUSH) || super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public void makeStuckInBlock(BlockState state, Vec3 slowdown) {
+        if (!state.is(Blocks.SWEET_BERRY_BUSH)) super.makeStuckInBlock(state, slowdown);
     }
 
     @Override

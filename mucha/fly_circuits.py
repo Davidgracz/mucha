@@ -23,10 +23,16 @@ Zmysły                                  Ruch
   s-LNv, DN1p  zegar: rano, LNd: wieczorem
   ISN          mało cukru we krwi
   DILP, DH44   dużo cukru we krwi
+  OA-*         hormon głodu: neurony oktopaminowe
 
 Głód: ISN i komórki insulinowe (DILP) działają u muchy głównie hormonami, a tych nie ma
 w mapie połączeń. Dlatego z ich aktywności liczony jest apetyt (`appetite`), który
 ustawia czułość na słodkie. To, że ISN wyciszają DILP, wynika już z samych połączeń.
+
+Ruchliwość: u głodnej muchy hormon pobudza neurony oktopaminowe, a bez nich głód nie
+wzmaga ruchu (Yang i in. 2015, Yu i in. 2016). Oktopamina zmienia czułość innych neuronów,
+czego mapa połączeń nie opisuje. Dlatego z aktywności OA-* liczone jest pobudzenie
+(`arousal`): dodaje się do odczytu neuronów startu i siły lotu. Nadal to one decydują.
 
 Aktywność tej części liczona jest osobno, bo ruch wymaga ok. 10 kroków na sekundę,
 a mózg na Discordzie robi ich 2-3 i przyspieszony szybciej by zapominał. Połączenia
@@ -63,6 +69,7 @@ COURSE_GAIN = 0.15
 
 # Hormony głodu: rozchodzą się powoli, więc apetyt nie skacze razem z szumem neuronów.
 HORMONE_SECONDS = 10.0
+WAKE = 1.5            # o ile odchyleń standardowych pełne pobudzenie zwiększa czułość ruchu
 LOOK = 0.2            # s między spojrzeniami
 # Różnica aktywności ISN i DILP. Głodna ma ok. 1.3, w połowie 0.2, najedzona -0.6.
 APPETITE_MIDDLE = 0.23
@@ -131,6 +138,7 @@ class Movement:
     feed: bool
     appetite: float  # 0..1: jak bardzo neurony głodu każą szukać słodkiego
     levels: dict[str, float]
+    arousal: float = 0.0  # 0..1: jak bardzo neurony oktopaminowe wzmagają ruch
 
 
 def _group(types: np.ndarray, side: np.ndarray, names: tuple[str, ...]) -> tuple:
@@ -160,6 +168,10 @@ class FlyCircuits:
             x for x in np.unique(types) if x.startswith("ORN_") and x not in NOT_PERSONAL
         )
         self.senses.update({x: _group(types, side, (x,)) for x in self.odors})
+        octopamine = np.char.startswith(types, "OA-")  # część leży pośrodku, bez strony
+        self.senses["wake"] = tuple(
+            np.flatnonzero(octopamine & x).astype(np.int32) for x in (side != "right", side == "right")
+        )
         self.eyes = FlyEyes(brain.c, view)
         self.motor = {k: _group(types, side, v) for k, v in MOTOR.items()}
         glands = {k: _group(types, side, v) for k, v in GLANDS.items()}
@@ -176,7 +188,9 @@ class FlyCircuits:
         self._mean = np.zeros(len(self._cells), dtype=np.float32)
         self._spread = np.ones(len(self._cells), dtype=np.float32)
         self._glands = {k: np.concatenate(v) for k, v in glands.items()}
+        self._glands["OA"] = np.concatenate(self.senses["wake"])
         self.appetite = 0.5
+        self.arousal = 0.0
         self.ready = False
 
     def calibrate(self) -> None:
@@ -236,10 +250,11 @@ class FlyCircuits:
         drive = (level["ISN"] - level["DILP"] - APPETITE_MIDDLE) / APPETITE_WIDTH
         wanted = 1.0 / (1.0 + math.exp(-drive))
         self.appetite += LOOK / HORMONE_SECONDS * (wanted - self.appetite)
-        return self._decode(level, self.appetite)
+        self.arousal += LOOK / HORMONE_SECONDS * (max(0.0, level["OA"]) - self.arousal)
+        return self._decode(level, self.appetite, self.arousal)
 
     @staticmethod
-    def _decode(level: dict[str, float], appetite: float = 0.5) -> Movement:
+    def _decode(level: dict[str, float], appetite: float = 0.5, arousal: float = 0.0) -> Movement:
         def pair(key):
             return level[key + ":left"], level[key + ":right"]
 
@@ -250,17 +265,19 @@ class FlyCircuits:
             # Zagrożenie z lewej pobudza lewą stronę, a mucha ucieka w prawo.
             escape = max(-1.0, min(1.0, (el - er) / ESCAPE_Z)) or 1.0
         power = sum(pair("power")) / 2
+        awake = WAKE * arousal
         return Movement(
             turn=math.tanh(PURSUIT_GAIN * (pr - pl) + STEER_GAIN * (sr - sl)
                            + COURSE_GAIN * (cr - cl)),
-            speed=1.0 / (1.0 + math.exp(-0.5 * (power + max(pl, pr, 0.0)))),
+            speed=1.0 / (1.0 + math.exp(-0.5 * (power + max(pl, pr, 0.0) + awake))),
             lift=math.tanh(0.5 * power),
             escape=escape,
             land=max(pair("land")) >= LAND_Z,
-            takeoff=bool(escape) or max(pl, pr) >= TAKEOFF_Z,
+            takeoff=bool(escape) or max(pl, pr) + awake >= TAKEOFF_Z,
             feed=sum(pair("feed")) / 2 >= FEED_Z,
             appetite=appetite,
             levels=level,
+            arousal=arousal,
         )
 
     def trace(self, count: int = 4096) -> tuple[np.ndarray, np.ndarray]:

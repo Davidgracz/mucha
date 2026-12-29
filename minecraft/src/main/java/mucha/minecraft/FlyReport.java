@@ -66,8 +66,8 @@ final class FlyReport {
             out.addProperty("image", vision.get("image").getAsString());
             for (JsonElement element : vision.getAsJsonArray("objects")) {
                 JsonObject obj = element.getAsJsonObject();
-                String key = obj.get("kind").getAsString().equals("monster") ? "monster" : "player";
-                closest(out, obj, key);
+                String kind = obj.get("kind").getAsString();
+                if (!kind.equals("food")) closest(out, obj, kind.equals("monster") ? "monster" : "player");
                 if (obj.has("food") && obj.get("food").getAsBoolean()) closest(out, obj, "food");
             }
             if (vision.has("fire")) out.addProperty("fire", Math.round(value(vision, "fire") * 10));
