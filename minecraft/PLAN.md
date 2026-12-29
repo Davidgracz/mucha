@@ -52,7 +52,7 @@ Każdy kończy się czymś, co da się sprawdzić.
 5. ✅ **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS. Wynik jest w „Pomiar na VPS”.
 
 6. ✅ **Prawdziwe neurony.** Tryb `control = "neurons"`: zmysły i ruch na neuronach o znanej roli zamiast wyboru z listy. Kod, testy i porównanie z siecią przetasowaną są na gałęzi `minecraft-neurony`. Na VPS jedno spojrzenie liczy się 69 ms, czyli 34% jednego rdzenia przy 5 spojrzeniach na sekundę. Wdrożone na VPS i sprawdzone w grze 29.12.2026.
-7. **Pełne zmysły.** Obraz świata na fotoreceptorach, węch, słuch, wiatr, pogoda i odczyt z większej liczby neuronów ruchu (mod 0.5.0). W zwykłej scenie reaguje 22% mózgu zamiast 0,8%. Kod, testy i porównanie z siecią przetasowaną są gotowe. Zostało wdrożenie i próba na serwerze.
+7. ✅ **Pełne zmysły.** Obraz świata na fotoreceptorach, węch, słuch, wiatr, pogoda i odczyt z większej liczby neuronów ruchu (mod 0.5.0). W zwykłej scenie reaguje 22% mózgu zamiast 0,8%. Porównanie z siecią przetasowaną jest w `symulacja/minecraft/WYNIKI.md`. Wdrożone na VPS i sprawdzone w grze 29.12.2026.
 
 Pierwsza wersja do zabawy jest po etapie 3.
 
@@ -77,6 +77,16 @@ Pierwsza wersja do zabawy jest po etapie 3.
 | Co robiła przez 157 s | leci 48%, siedzi 32%, ląduje 16%, startuje 2%, ucieka 1% (5 ucieczek) |
 
 Bot potrzebuje więc około dwa razy więcej procesora niż przy wyborze z listy.
+
+29.12.2026, pełne zmysły (mod 0.5.0), jeden gracz:
+
+| Co | Wynik |
+|---|---|
+| Płynność gry | 20 TPS, 17–18 ms na tick |
+| Procesor, minuta gry | gra średnio 70% jednego rdzenia (najwięcej 118%), bot 73% (najwięcej 174%) |
+| Wolna pamięć | 7,8 GB |
+| Jedno spojrzenie | 42 ms, bez obrazu 38 ms |
+| Co robiła przez 183 s | leci 60%, siedzi 25%, ląduje 14%, ucieka 1% (2 ucieczki) |
 
 To krótkie próby z jedną osobą. Przy kilku graczach trzeba zmierzyć jeszcze raz.
 
