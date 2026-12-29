@@ -1,5 +1,50 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Głód i sytość, 29.12.2026
+
+Skrypt: `glod.py`. Dwóch graczy stoi po dwóch stronach, jeden trzyma cukier. Progi dobrano na szumach nr 0-2, a wyniki niżej pochodzą z nowych, nr 3-5: 36 lotów i 18 prób jedzenia na warunek.
+
+**Od głodu do sytości:**
+
+| Cukier we krwi | Aktywność ISN | Aktywność DILP | Apetyt | Do cukru / do drugiego / nigdzie | Zjada cukier |
+|---|---|---|---|---|---|
+| 0% | 0,85 | -0,60 | 0,93 | 33 / 3 / 0 | 18 z 18 |
+| 25% | 0,80 | -0,39 | 0,92 | 35 / 1 / 0 | 18 z 18 |
+| 50% | 0,72 | 0,06 | 0,88 | 33 / 2 / 1 | 17 z 18 |
+| 75% | 0,61 | 0,46 | 0,40 | 31 / 4 / 1 | 11 z 18 |
+| 100% | 0,33 | 0,64 | 0,16 | 18 / 9 / 9 | 1 z 18 |
+
+**Co się dzieje po przecięciu drogi:**
+
+| Warunek | Do cukru / do drugiego / nigdzie | Zjada | Wniosek |
+|---|---|---|---|
+| najedzona, ISN pobudzone sztucznie | 34 / 1 / 1 | 14 z 18 | ISN wystarczą, by zaczęła szukać i jeść |
+| głodna, DILP pobudzone sztucznie | 24 / 12 / 0 | 14 z 18 | DILP osłabiają szukanie, jedzenie słabiej |
+| głodna bez ISN | 35 / 1 / 0 | 17 z 18 | same ISN nie są niezbędne |
+| głodna bez ISN i DILP | 22 / 14 / 0 | 7 z 18 | bez obu grup głód prawie nie działa |
+| najedzona bez ISN i DILP | 29 / 6 / 1 | 5 z 18 | je podobnie jak głodna bez obu grup |
+| głodna, apetyt zatrzymany na 0,5 | 32 / 3 / 1 | 16 z 18 | tak samo jak najedzona, niżej |
+| najedzona, apetyt zatrzymany na 0,5 | 34 / 2 / 0 | 16 z 18 | **przez same połączenia głód nie zmienia zachowania** |
+| głodna, LC9, LC10a, LC11, 18, 21 odcięte | 6 / 12 / 18 | 18 z 18 | szuka oczami |
+| głodna, neurony smaku odcięte | 35 / 1 / 0 | 0 z 18 | je dzięki smakowi |
+| głodna, bez żadnych połączeń | 12 / 13 / 11 | 0 z 18 | bez sieci apetyt niczego nie daje |
+| 5 sieci przetasowanych, głodne | 19 / 17 / 24 (z 60) | 0 z 30 | potrzebne są prawdziwe połączenia |
+
+**Swobodny lot przez 15 minut** (`glod.py cykl`): w trzech przebiegach zjadła 5, 3 i 6 razy, w tym 12 z 14 razy przy cukrze we krwi poniżej 50%. Przy cukrze spędza 49-63% czasu, gdy jest głodna, i 33-49%, gdy jest najedzona. Z wyłączonymi ISN i DILP nie zjadła ani razu (jeden przebieg). Zdarzają się długie przerwy, nawet 10 minut, bo głodna często przelatuje obok i nie zdąży wysunąć ssawki.
+
+**Co pochodzi z konektomu, a co z modelu:**
+
+| Z danych FlyWire | Uproszczenie modelu |
+|---|---|
+| które neurony to ISN, DILP, DH44, LC, smakowe i ruchowe | poziom cukru we krwi: jedna liczba, stałe tempo spadku i wielkość posiłku |
+| wszystkie połączenia i ich siła | jeden wzór na aktywność każdego neuronu, bez kształtu i opóźnień |
+| droga od wzroku do skrętu i od smaku do ssawki | cukier we krwi jako pobudzenie ISN (mało) oraz DILP i DH44 (dużo) |
+| ISN hamują DILP: przy cukrze 50% bez ISN aktywność DILP rośnie (o 0,04-0,37 w 3 próbach), a w 3 sieciach przetasowanych zmienia się o najwyżej 0,03 w obie strony | hormon: apetyt liczony z różnicy ISN - DILP, wygładzony przez 10 s |
+| | działanie hormonu: mnoży siłę bodźców słodkiego w oczach, węchu i smaku |
+| | progi, od których ruch neuronów staje się ruchem ciała |
+
+U żywej muchy komórki sytości też działają głównie hormonami, a tych konektom nie zawiera, więc tę część trzeba było dodać. Jej siła i tempo są dobrane, a nie zmierzone u muchy.
+
 ## Pełne zmysły, 29.12.2026
 
 Oczy dostają teraz obraz świata (`mucha/fly_eyes.py`), a do tego dochodzą węch, dźwięk, wiatr, światło, temperatura i wilgotność. Skrypty: `lot.py`, `zasieg.py`.

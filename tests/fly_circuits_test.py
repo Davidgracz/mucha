@@ -19,7 +19,7 @@ from mucha.connectome import Connectome
 from mucha.fly_circuits import FlyCircuits
 from mucha.fly_eyes import Image
 from mucha.minecraft_mind import MinecraftMind
-from mucha.minecraft_senses import feel, see, smell_and_hear
+from mucha.minecraft_senses import blood_sugar, feel, see, smell_and_hear
 from swiat import picture
 
 ALA = "0b0f3a52-7d7e-4a51-9d0c-000000000001"
@@ -103,6 +103,29 @@ def circuits(body):
     assert len(set(values.tolist())) == 4096 and strength[0] >= strength[-1] > 0
 
 
+def hunger(body):
+    """Apetyt wynika z neuronów głodu, a ISN wyciszają neurony sytości samymi połączeniami."""
+    def after(state, ticks=110):
+        moves = [body.tick(state) for _ in range(ticks)][-20:]
+        return moves[-1].appetite, np.mean([m.levels["DILP"] for m in moves])
+
+    (hungry, _), (half, calm), (full, _) = (after(blood_sugar(x)) for x in (0.0, 0.5, 1.0))
+    print("apetyt: głodna %.2f, w połowie %.2f, najedzona %.2f" % (hungry, half, full))
+    assert hungry > 0.75 > 0.3 > full and hungry > half > full
+
+    step, isn = FlyCircuits._step, body._glands["ISN"]
+
+    def without_isn(inputs, picture=()):
+        step(body, inputs, picture)
+        body.state[isn] = 0.0
+
+    body._step = without_isn
+    _, freed = after(blood_sugar(0.5))
+    del body._step
+    print("neurony sytości: %.2f, a bez ISN %.2f" % (calm, freed))
+    assert freed > calm
+
+
 def dead_network(brain, body):
     """Bez połączeń zmysły do niczego nie prowadzą: ruchu nie wymyśla kod."""
     matrix, body.matrix = body.matrix, body.matrix * 0
@@ -152,6 +175,21 @@ async def mind_uses_neurons(brain, body):
     monster = mind._stimuli({**vision, "objects": [{**row, "kind": "monster"}]})
     assert monster["object"] == (0.0, 0.0) and monster["loom"][0] > 0
 
+    # Do słodkiego ciągnie tyle, ile każą neurony głodu, a posiłek podnosi cukier we krwi.
+    affinity.clear()
+    sweet, pull = {**vision, "objects": [{**row, "food": True, "distance": 6.0}]}, {}
+    for appetite in (0.0, 1.0):
+        body.appetite = appetite
+        pull[appetite] = mind._stimuli(sweet)
+    assert pull[1.0]["object"][0] > 1.5 * pull[0.0]["object"][0]
+    assert pull[1.0]["smell"][0] > pull[0.0]["smell"][0] == 0.0
+    assert mind._energy == 0.0 and pull[1.0]["starved"][0] > pull[1.0]["sated"][0] == 0.0
+    mind._energy = 1.0
+    mind._burned -= 60.0
+    assert 0.7 < mind._blood_sugar() < 0.8
+    assert mind._stimuli(sweet)["sated"][0] > mind._stimuli(sweet)["starved"][0] > 0
+    mind._energy = 0.0
+
     # Smak trafia na język, a je dopiero, gdy sieć wysunie ssawkę.
     affinity.clear()
     person = SimpleNamespace(id=who, display_name="Ala", bot=False)
@@ -192,6 +230,7 @@ def main():
         body.calibrate()
         eyes(body)
         circuits(body)
+        hunger(body)
         dead_network(brain, body)
         asyncio.run(mind_uses_neurons(brain, body))
         assert np.array_equal(discord, np.array(brain.state)), "lot zmienił aktywność mózgu Discorda"

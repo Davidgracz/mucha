@@ -44,7 +44,7 @@ from typing import Callable
 from . import minecraft_voice
 from .fly_circuits import FlyCircuits, Movement
 from .fly_eyes import Image
-from .minecraft_senses import STRONGEST, feel, see, smell_and_hear
+from .minecraft_senses import STRONGEST, blood_sugar, feel, see, smell_and_hear
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -79,7 +79,9 @@ LIKED = 0.5             # dodatek przy pełnej sympatii
 EAT_FULL = 0.2
 EAT_HUNGRY = 0.8        # tyle więcej, gdy dawno nie jadła
 REFUSE = 0.4
-HUNGER_SECONDS = 180.0
+MEAL = 0.5              # tyle cukru we krwi daje jeden posiłek
+FLYING_SECONDS = 240.0  # na tyle lotu starcza pełny brzuch
+SITTING_SECONDS = 480.0
 REFUGE = 1.0            # miejsce najdalej od zagrożenia, reszta słabiej
 
 
@@ -96,6 +98,7 @@ LOOK_SECONDS = 10       # na tyle jedna prośba włącza wzrok w modzie
 BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
 TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
 PET_SECONDS = 1.0
+SWEET_PULL = 1.0        # o tyle mocniej ciągnie ją do słodkiego przy pełnym apetycie
 VOICE_SECONDS = 1.0     # tak długo słyszy czyjąś wiadomość
 
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # bez podobnych do siebie
@@ -254,7 +257,7 @@ class MinecraftMind:
         self._codes: dict[str, tuple[int, str, str, float]] = {}
         self._tries: dict[int, deque] = {}
         self._touches: deque = deque(maxlen=MAX_WAITING_CHAT)
-        self._last_meal = -math.inf
+        self._energy, self._burned = 0.0, time.monotonic()  # cukier we krwi 0..1
         self._last_harm = -math.inf
         # Ostatnia czynność w grze: tego dotyczy nagroda albo kara.
         self._act: tuple[str | None, tuple, float] | None = None
@@ -489,7 +492,8 @@ class MinecraftMind:
     def _stimuli(self, vision: dict) -> dict[str, tuple[float, float]]:
         """Obraz z gry na pobudzenie neuronów zmysłów. Nic tu nie wybiera ruchu."""
         now = time.monotonic()
-        hunger = min(1.0, (now - self._last_meal) / HUNGER_SECONDS)
+        # Ciało podaje tylko poziom cukru. Czy szukać słodkiego, mówią neurony głodu.
+        energy, appetite = self._blood_sugar(), self._circuits.appetite
         objects, smell = [], 0.0
         for row in vision.get("objects") or []:
             row = dict(row)
@@ -498,15 +502,14 @@ class MinecraftMind:
             else:
                 who = self.who_is(row.get("id"))
                 feeling = 0.0 if who is None else self.client._user_affinity(who)
-                # Pamięć osoby zmienia czułość oczu, a zapach jedzenia u głodnej
-                # muchy wzmacnia pociąg do tego, co widzi.
+                # Pamięć osoby i hormony głodu zmieniają czułość oczu.
                 row["pull"] = max(0.0, 1.0 + (LIKED if feeling > 0 else 1.0) * feeling)
                 row["fear"] = 1.0 - 0.7 * feeling if feeling > 0 else 1.0 - feeling
                 if who is not None:
                     row["scent"] = self._scent(who)
                 if row.get("food") is True:
-                    row["pull"] *= 1.0 + 0.5 * hunger
-                    smell = max(smell, STRONGEST * _closeness(row["distance"], 8.0))
+                    row["pull"] *= 1.0 + SWEET_PULL * appetite
+                    smell = max(smell, STRONGEST * appetite * _closeness(row["distance"], 8.0))
             objects.append(row)
         inputs = see(objects, max(0.2, min(1.0, float(vision.get("light", 1.0)))))
         for extra in (feel(vision), smell_and_hear(objects)):
@@ -516,12 +519,21 @@ class MinecraftMind:
         if now - self._called < VOICE_SECONDS:
             inputs["sound"] = (STRONGEST, STRONGEST)
         inputs["smell"] = (smell, smell)
+        inputs.update(blood_sugar(energy))
         if self._taste is not None:
-            strength = 0.2 + 0.3 * hunger if self._taste["kind"] == "sugar" else STRONGEST
+            strength = STRONGEST * appetite if self._taste["kind"] == "sugar" else STRONGEST
             inputs[self._taste["kind"]] = (strength, strength)
         if now - self._petted < PET_SECONDS:
             inputs["touch"] = tuple(max(0.05, x) for x in inputs.get("touch", (0.0, 0.0)))
         return inputs
+
+    def _blood_sugar(self) -> float:
+        """Cukier we krwi spada z czasem, w locie dwa razy szybciej."""
+        now = time.monotonic()
+        lasts = SITTING_SECONDS if self._doing == "siedzi" else FLYING_SECONDS
+        self._energy = max(0.0, self._energy - (now - self._burned) / lasts)
+        self._burned = now
+        return self._energy
 
     def _scent(self, who: int) -> list[str]:
         """Każdy pachnie inaczej i zawsze tak samo, więc sieć ma po czym poznać osobę."""
@@ -551,7 +563,8 @@ class MinecraftMind:
             journal = self.client.decisions
             if journal is not None:
                 levels = {k: round(v, 2) for k, v in movement.levels.items()}
-                journal.record("fly", doing, stimuli=False, levels=levels)
+                journal.record("fly", doing, stimuli=False, levels=levels,
+                               appetite=round(movement.appetite, 2), sugar=round(self._energy, 2))
 
     async def _try_food(self, feed: bool) -> None:
         taste = self._taste
@@ -593,7 +606,7 @@ class MinecraftMind:
         elif kind == "offer":
             await self._offered(person, str(data["id"]), data.get("taste") == "bitter")
         elif kind == "fed":
-            self._last_meal = time.monotonic()
+            self._energy = min(1.0, self._blood_sugar() + MEAL)
             await self._please(person, FED, "nakarmił ją")
         elif kind == "pet":
             self._petted = time.monotonic()
@@ -615,7 +628,7 @@ class MinecraftMind:
         if bitter:
             await client.minecraft.send("emote", mood="refuse")
             return
-        hunger = min(1.0, (time.monotonic() - self._last_meal) / HUNGER_SECONDS)
+        hunger = 1.0 - self._blood_sugar()
         async with client._brain_lock:
             feeling = client._user_affinity(person.id)
             client.brain.inject("minecraft:food", 0.6)

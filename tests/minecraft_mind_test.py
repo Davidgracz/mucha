@@ -294,7 +294,7 @@ async def learning(client):
     async def eats(hungry, n=80):
         count = 0
         for _ in range(n):
-            mind._last_meal = -1e9 if hungry else time.monotonic()
+            mind._energy = 0.0 if hungry else 1.0
             (kind, data), = await touch("offer")
             assert (kind, data) in (("eat", {"player": ALA}), ("emote", {"mood": "refuse"}))
             count += kind == "eat"

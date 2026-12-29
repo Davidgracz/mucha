@@ -12,6 +12,7 @@ STRONGEST = 0.5
 SMALL = 0.15       # rad, ok. 9°: tak mały obiekt widzą neurony małych obiektów
 SCENT_RANGE = 10.0
 STEPS_RANGE = 12.0
+GLUCOSE = 0.4
 OBJECT = 0.25  # obojętny obiekt; zapas jest na sympatię i zapach jedzenia
 
 
@@ -46,6 +47,12 @@ def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float
         "loom": tuple(min(STRONGEST, light * x) for x in loom),
         "small": tuple(min(STRONGEST, light * x) for x in small),
     }
+
+
+def blood_sugar(energy: float) -> dict[str, tuple[float, float]]:
+    """Cukier we krwi 0..1: mało pobudza neurony głodu, dużo neurony sytości."""
+    low, high = GLUCOSE * (1.0 - energy), GLUCOSE * energy
+    return {"starved": (low, low), "sated": (high, high)}
 
 
 def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:

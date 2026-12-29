@@ -35,6 +35,7 @@ Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 | coś szybko się zbliża albo ją uderza | LC4, LPLC2 | DNp01, DNp02, DNp04, DNp11 | ucieka w przeciwną stronę |
 | zbliża się ściana albo ziemia | LPLC4 | DNp07, DNp10 | ląduje |
 | czuje cukier albo gorycz | LB3, LB2d, LB1 | MN9 i 7 innych typów | wysuwa ssawkę i je, albo nie |
+| jest głodna albo najedzona | ISN (mało cukru we krwi), DILP i DH44 (dużo) | te same: różnica ISN i DILP to apetyt | szuka słodkiego i je, albo nie |
 | ktoś jest blisko | węch: każdy ma własną, stałą woń z 6 rodzajów receptorów ORN | - | sieć ma po czym poznać osobę |
 | kroki, wiadomość na czacie, pęd powietrza | JO | - | wpływa tylko przez sieć |
 | światło, zimno, upał, deszcz, susza | oczka, TRN, HRN | - | wpływa tylko przez sieć |
@@ -43,6 +44,8 @@ Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo stój, wtedy podleci sama. Osoba, którą lubi, płoszy ją mniej, a nielubiana bardziej. Gorzkie rzeczy (oko pająka, zgniłe mięso, trujący ziemniak) też można jej podać.
 
 W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
+
+**Głód.** Kod podaje tylko poziom cukru we krwi: spada z czasem, w locie dwa razy szybciej (pełny brzuch starcza na 4 minuty lotu), a posiłek podnosi go o połowę. O tym, czy słodkie ją ciągnie i smakuje, decyduje aktywność neuronów głodu i sytości. Konektom nie zawiera hormonów, więc ich działanie to uproszczenie modelu. Co jest z danych, a co z modelu: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
 
 **Co dalej robi kod:** mierzy odległości i kąty, sam wskazuje sieci obiekty i to, co szybko nadlatuje (z samego obrazu ta sieć ich nie rozpoznaje), ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
 

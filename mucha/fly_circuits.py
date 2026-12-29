@@ -18,6 +18,12 @@ Zmysły                                  Ruch
   TRN, HRN     temperatura i wilgotność
   oczka        ilość światła
   BM_*         dotyk
+  ISN          mało cukru we krwi
+  DILP, DH44   dużo cukru we krwi
+
+Głód: ISN i komórki insulinowe (DILP) działają u muchy głównie hormonami, a tych nie ma
+w mapie połączeń. Dlatego z ich aktywności liczony jest apetyt (`appetite`), który
+ustawia czułość na słodkie. To, że ISN wyciszają DILP, wynika już z samych połączeń.
 
 Aktywność tej części liczona jest osobno, bo ruch wymaga ok. 10 kroków na sekundę,
 a mózg na Discordzie robi ich 2-3 i przyspieszony szybciej by zapominał. Połączenia
@@ -49,6 +55,13 @@ PURSUIT_GAIN = 0.35
 STEER_GAIN = 0.15
 COURSE_GAIN = 0.15
 
+# Hormony głodu: rozchodzą się powoli, więc apetyt nie skacze razem z szumem neuronów.
+HORMONE_SECONDS = 10.0
+LOOK = 0.2            # s między spojrzeniami
+# Różnica aktywności ISN i DILP. Głodna ma ok. 1.3, w połowie 0.4, najedzona -0.7.
+APPETITE_MIDDLE = 0.3
+APPETITE_WIDTH = 0.2
+
 SENSES = {
     "object": ("LC9", "LC10a"),
     "loom": ("LC4", "LPLC2"),
@@ -61,6 +74,8 @@ SENSES = {
     "cold": ("TRN_VP3a", "TRN_VP3b"),
     "rain": ("HRN_VP5",),
     "dry": ("HRN_VP4",),
+    "starved": ("ISN",),
+    "sated": ("m_NSC_DILP", "m_NSC_DH44"),
     "sound": ("JO-A", "JO-B"),
     "wind": ("JO-C", "JO-CA", "JO-CL", "JO-CM", "JO-E", "JO-EDC", "JO-EDM", "JO-EDP",
              "JO-EV", "JO-EVL", "JO-EVM", "JO-EVP"),
@@ -83,6 +98,7 @@ MOTOR = {
     # ruchowych głowy te najmocniej pobudza cukier, a gorycz hamuje.
     "feed": ("CB0701", "CB0700", "CB0715", "CB0762", "CB0764", "CB0845", "CB0871", "CB0911"),
 }
+GLANDS = {"ISN": ("ISN",), "DILP": ("m_NSC_DILP",)}  # skąd bierze się apetyt
 SIDES = ("left", "right")
 
 
@@ -97,6 +113,7 @@ class Movement:
     land: bool
     takeoff: bool
     feed: bool
+    appetite: float  # 0..1: jak bardzo neurony głodu każą szukać słodkiego
     levels: dict[str, float]
 
 
@@ -129,7 +146,8 @@ class FlyCircuits:
         self.senses.update({x: _group(types, side, (x,)) for x in self.odors})
         self.eyes = FlyEyes(brain.c, view)
         self.motor = {k: _group(types, side, v) for k, v in MOTOR.items()}
-        empty = [k for k, v in {**self.senses, **self.motor}.items() if any(len(x) == 0 for x in v)]
+        glands = {k: _group(types, side, v) for k, v in GLANDS.items()}
+        empty = [k for k, v in {**self.senses, **self.motor, **glands}.items() if any(len(x) == 0 for x in v)]
         if empty:
             raise ValueError(f"W danych connectome brakuje neuronów: {', '.join(empty)}")
 
@@ -141,6 +159,8 @@ class FlyCircuits:
         self._cells = np.concatenate([x for pair in self.motor.values() for x in pair])
         self._mean = np.zeros(len(self._cells), dtype=np.float32)
         self._spread = np.ones(len(self._cells), dtype=np.float32)
+        self._glands = {k: np.concatenate(v) for k, v in glands.items()}
+        self.appetite = 0.5
         self.ready = False
 
     def calibrate(self) -> None:
@@ -195,10 +215,15 @@ class FlyCircuits:
             for side, cells in zip(SIDES, pair):
                 level[f"{key}:{side}"] = float(z[start:start + len(cells)].mean())
                 start += len(cells)
-        return self._decode(level)
+        for key, cells in self._glands.items():
+            level[key] = float(self.state[cells].mean())  # -1..1, bez przyzwyczajania
+        drive = (level["ISN"] - level["DILP"] - APPETITE_MIDDLE) / APPETITE_WIDTH
+        wanted = 1.0 / (1.0 + math.exp(-drive))
+        self.appetite += LOOK / HORMONE_SECONDS * (wanted - self.appetite)
+        return self._decode(level, self.appetite)
 
     @staticmethod
-    def _decode(level: dict[str, float]) -> Movement:
+    def _decode(level: dict[str, float], appetite: float = 0.5) -> Movement:
         def pair(key):
             return level[key + ":left"], level[key + ":right"]
 
@@ -218,6 +243,7 @@ class FlyCircuits:
             land=max(pair("land")) >= LAND_Z,
             takeoff=bool(escape) or max(pl, pr) >= TAKEOFF_Z,
             feed=sum(pair("feed")) / 2 >= FEED_Z,
+            appetite=appetite,
             levels=level,
         )
 
