@@ -53,7 +53,7 @@ Każdy kończy się czymś, co da się sprawdzić.
 
 6. ✅ **Prawdziwe neurony.** Tryb `control = "neurons"`: zmysły i ruch na neuronach o znanej roli zamiast wyboru z listy. Kod, testy i porównanie z siecią przetasowaną są na gałęzi `minecraft-neurony`. Na VPS jedno spojrzenie liczy się 69 ms, czyli 34% jednego rdzenia przy 5 spojrzeniach na sekundę. Wdrożone na VPS i sprawdzone w grze 29.12.2026.
 7. ✅ **Pełne zmysły.** Obraz świata na fotoreceptorach, węch, słuch, wiatr, pogoda i odczyt z większej liczby neuronów ruchu (mod 0.5.0). W zwykłej scenie reaguje 22% mózgu zamiast 0,8%. Porównanie z siecią przetasowaną jest w `symulacja/minecraft/WYNIKI.md`. Wdrożone na VPS i sprawdzone w grze 29.12.2026.
-8. **Głód z neuronów.** O szukaniu słodkiego i jedzeniu decydują neurony głodu (ISN) i sytości (DILP), a nie licznik czasu. Zmiana jest tylko w bocie, mod zostaje 0.5.0. Kod, testy i próby z przecinaniem połączeń są gotowe. Zostało wdrożenie i próba na serwerze.
+8. **Głód z neuronów.** O szukaniu słodkiego i jedzeniu decydują neurony głodu (ISN) i sytości (DILP), a nie licznik czasu. Zmiana jest tylko w bocie, mod zostaje 0.5.0. Kod, testy i próby z przecinaniem połączeń są gotowe. Wdrożone na VPS 29.12.2026. W grze głodna zjadła cukier: DILP wzrosły z -0,57 do -0,07, a apetyt spadł z 1,00 do 0,87 i po 35 s wrócił do 0,96. Zostało sprawdzić w grze pełne nasycenie (dwa posiłki pod rząd) i ograniczyć ucieczki: 9 w 52 s, gdy gracz ją karmił.
 
 Pierwsza wersja do zabawy jest po etapie 3.
 
