@@ -2,7 +2,7 @@
 
 ## Pomiar spokoju zaczynał się za wcześnie, 29.12.2026
 
-Przy starcie bot mierzy, jak zwykle falują neurony ruchu, a progi (np. ucieczka od 5) liczy w tych falowaniach. Płochliwość idzie za tym pomiarem, a nie za szumem w sieci: cios pod kątem 149° z pomiarem z ziarna 67 dał 2 ucieczki na 64, a z pomiarami z ziaren 11, 12 i 69 172 na 192, bez względu na to, która sieć dostała cios. Średni poziom sam się poprawia w pół minuty, ale zmierzona wielkość falowania zostaje na stałe.
+Przy starcie bot mierzy, jak zwykle falują neurony ruchu, a progi (np. ucieczka od 5) liczy w tych falowaniach. Płochliwość idzie za tym pomiarem, a nie za szumem w sieci: cios pod kątem 149° z pomiarem z ziarna 67 dał 2 ucieczki na 64, a z pomiarami z ziaren 11, 12 i 69 182 na 192, bez względu na to, która sieć dostała cios. Średni poziom sam się poprawia w pół minuty, ale zmierzona wielkość falowania zostaje na stałe.
 
 Pomiar ruszał po 80 krokach, gdy sieć po starcie jeszcze się uspokajała. Bot zawsze startuje z ziarnem 67, a przy nim falowanie neuronów ucieczki wychodziło o 35% za duże (na wyuczonym mózgu tak samo). Restart niczego więc nie losował: Mucha na serwerze była za każdym razem tak samo za mało wrażliwa. Teraz rozruch trwa 400 kroków, a pomiar 600. Błąd dla neuronów ucieczki spadł do najwyżej 8% na 8 ziarnach.
 
