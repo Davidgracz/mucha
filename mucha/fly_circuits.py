@@ -5,12 +5,19 @@ się z neuronów zstępujących i ruchowych, które robią to samo u prawdziwej 
 Pomiędzy jest tylko connectome: kod nie podaje listy możliwości i nie wybiera.
 
 Zmysły                                  Ruch
-  LC9, LC10a   obiekt w polu widzenia     DNp09              pościg i skręt w jego stronę
-  LC4, LPLC2   coś szybko rośnie w oczach DNp01/02/04/11     ucieczka
-  LPLC4        zbliża się powierzchnia    DNp07, DNp10       lądowanie
-  LB3, LB2d    cukier                     DNa02              skręcanie
-  LB1          gorycz                     DNg02              siła lotu
-  BM_*         dotyk                      MN9                wysunięcie ssawki
+  R1-6, R7, R8 obraz (fly_eyes.py)        DNp15              trzyma kurs, gdy świat się obraca
+  T4, T5       ruch obrazu                DNp09              pościg i skręt w jego stronę
+  LC9, LC10a   obiekt w polu widzenia     DNa02              skręcanie
+  LC11, 18, 21 mały, daleki obiekt        DNp01/02/04/11     ucieczka
+  LC4, LPLC2   coś szybko rośnie w oczach DNp07, DNp10       lądowanie
+  LPLC4        zbliża się powierzchnia    DNg02              siła lotu
+  LB3, LB2d    cukier                     MN9 i 7 innych     wysunięcie ssawki
+  LB1          gorycz
+  ORN_*        zapach jedzenia i osób
+  JO-*         dźwięk i wiatr
+  TRN, HRN     temperatura i wilgotność
+  oczka        ilość światła
+  BM_*         dotyk
 
 Aktywność tej części liczona jest osobno, bo ruch wymaga ok. 10 kroków na sekundę,
 a mózg na Discordzie robi ich 2-3 i przyspieszony szybciej by zapominał. Połączenia
@@ -24,6 +31,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .fly_eyes import FlyEyes, Image
+
 STEPS = 2             # kroków sieci na jedno spojrzenie (5 spojrzeń na sekundę)
 WARMUP = 80
 CALIBRATION = 300     # kroki w spoczynku: zwykły poziom każdego neuronu ruchu
@@ -32,15 +41,13 @@ ADAPTATION = 1 / 300  # neurony przyzwyczajają się w ok. 30 s
 # Progi w odchyleniach standardowych od zwykłego poziomu danego neuronu.
 ESCAPE_Z = 5.0
 LAND_Z = 3.0
-FEED_Z = 2.5
+FEED_Z = 1.5
 TAKEOFF_Z = 2.0
 
 # Jak ostro skręcać przy danej różnicy między lewą a prawą stroną.
 PURSUIT_GAIN = 0.35
 STEER_GAIN = 0.15
-
-# MN9 nie ma nazwy w tabeli typów; to te dwa neurony z FlyWire (typ CB0701).
-MN9 = {"left": 720575940618238523, "right": 720575940660219265}
+COURSE_GAIN = 0.15
 
 SENSES = {
     "object": ("LC9", "LC10a"),
@@ -49,16 +56,32 @@ SENSES = {
     "sugar": ("LB3", "LB2d"),
     "bitter": ("LB1a", "LB1b", "LB1c", "LB1e"),
     "smell": ("ORN_DM1", "ORN_VA2", "ORN_DM4"),
+    "small": ("LC11", "LC18", "LC21"),
     "heat": ("TRN_VP2",),
+    "cold": ("TRN_VP3a", "TRN_VP3b"),
     "rain": ("HRN_VP5",),
+    "dry": ("HRN_VP4",),
+    "sound": ("JO-A", "JO-B"),
+    "wind": ("JO-C", "JO-CA", "JO-CL", "JO-CM", "JO-E", "JO-EDC", "JO-EDM", "JO-EDP",
+             "JO-EV", "JO-EVL", "JO-EVM", "JO-EVP"),
 }
-SENSES_BY_CLASS = {"touch": "head_bristle"}
+SENSES_BY_CLASS = {"touch": "head_bristle", "eyelash": "eye_bristle", "daylight": "ocellar"}
+# Zapachy, z których składa się woń osoby. Bez jedzenia, feromonów i ostrzegawczych (CO2, geosmina).
+NOT_PERSONAL = {
+    "ORN_DM1", "ORN_VA2", "ORN_DM4", "ORN_V", "ORN_DA2",
+    "ORN_DA1", "ORN_DL3", "ORN_VA1d", "ORN_VA1v", "ORN_DC3",
+}
+PERSON_ODORS = 6
 MOTOR = {
     "escape": ("DNp01", "DNp02", "DNp04", "DNp11"),
     "pursuit": ("DNp09",),
     "steer": ("DNa02",),
+    "course": ("DNp15",),
     "land": ("DNp07", "DNp10"),
     "power": ("DNg02",),
+    # Neurony ruchowe ssawki; CB0701 to MN9. Resztę wybrał pomiar: spośród 110 neuronów
+    # ruchowych głowy te najmocniej pobudza cukier, a gorycz hamuje.
+    "feed": ("CB0701", "CB0700", "CB0715", "CB0762", "CB0764", "CB0845", "CB0871", "CB0911"),
 }
 SIDES = ("left", "right")
 
@@ -88,7 +111,7 @@ def _group(types: np.ndarray, side: np.ndarray, names: tuple[str, ...]) -> tuple
 class FlyCircuits:
     """Szybka aktywność tego samego connectome, z prawdziwym wejściem i wyjściem."""
 
-    def __init__(self, brain, seed: int | None = None):
+    def __init__(self, brain, seed: int | None = None, view=None):
         meta = brain.c.neuron_meta
         if not meta:
             raise ValueError("Brak opisu neuronów (neuron_meta.npz)")
@@ -100,9 +123,12 @@ class FlyCircuits:
             self.senses[key] = tuple(
                 np.flatnonzero((sub == name) & (side == s)).astype(np.int32) for s in SIDES
             )
+        self.odors = sorted(
+            x for x in np.unique(types) if x.startswith("ORN_") and x not in NOT_PERSONAL
+        )
+        self.senses.update({x: _group(types, side, (x,)) for x in self.odors})
+        self.eyes = FlyEyes(brain.c, view)
         self.motor = {k: _group(types, side, v) for k, v in MOTOR.items()}
-        ids = np.asarray(brain.c.root_ids)
-        self.motor["feed"] = tuple(np.flatnonzero(ids == MN9[s]).astype(np.int32) for s in SIDES)
         empty = [k for k, v in {**self.senses, **self.motor}.items() if any(len(x) == 0 for x in v)]
         if empty:
             raise ValueError(f"W danych connectome brakuje neuronów: {', '.join(empty)}")
@@ -129,8 +155,14 @@ class FlyCircuits:
         self._spread = rest.std(0) + 1e-3
         self.ready = True
 
-    def _step(self, inputs: dict[str, tuple[float, float]]) -> None:
+    def scent(self, who: int) -> list[str]:
+        """Stała woń osoby: kilka rodzajów receptorów, dla każdego inne."""
+        return list(np.random.default_rng(who).choice(self.odors, PERSON_ODORS, replace=False))
+
+    def _step(self, inputs: dict[str, tuple[float, float]], picture=()) -> None:
         brain = self.brain
+        for cells, values in picture:
+            self.state[cells] += values
         for key, sides in inputs.items():
             for cells, value in zip(self.senses[key], sides):
                 if value > 0.0:
@@ -150,10 +182,11 @@ class FlyCircuits:
         self.state = np.tanh(x).astype(np.float32, copy=False)
         self.eligibility = 0.94 * self.eligibility + 0.06 * np.abs(self.state)
 
-    def tick(self, inputs: dict[str, tuple[float, float]]) -> Movement:
-        """Jedno spojrzenie: zmysły (lewa, prawa) w 0..0.5 -> ruch."""
+    def tick(self, inputs: dict[str, tuple[float, float]], image: Image | None = None) -> Movement:
+        """Jedno spojrzenie: zmysły (lewa, prawa) w 0..0.5 i obraz -> ruch."""
+        picture = () if image is None else self.eyes.stimuli(image)
         for _ in range(STEPS):
-            self._step(inputs)
+            self._step(inputs, picture)
         now = self.state[self._cells]
         z = (now - self._mean) / self._spread
         self._mean += np.float32(ADAPTATION * STEPS) * (now - self._mean)
@@ -170,13 +203,15 @@ class FlyCircuits:
             return level[key + ":left"], level[key + ":right"]
 
         (el, er), (pl, pr), (sl, sr) = pair("escape"), pair("pursuit"), pair("steer")
+        cl, cr = pair("course")
         escape = 0.0
         if max(el, er) >= ESCAPE_Z:
             # Zagrożenie z lewej pobudza lewą stronę, a mucha ucieka w prawo.
             escape = max(-1.0, min(1.0, (el - er) / ESCAPE_Z)) or 1.0
         power = sum(pair("power")) / 2
         return Movement(
-            turn=math.tanh(PURSUIT_GAIN * (pr - pl) + STEER_GAIN * (sr - sl)),
+            turn=math.tanh(PURSUIT_GAIN * (pr - pl) + STEER_GAIN * (sr - sl)
+                           + COURSE_GAIN * (cr - cl)),
             speed=1.0 / (1.0 + math.exp(-0.5 * (power + max(pl, pr, 0.0)))),
             lift=math.tanh(0.5 * power),
             escape=escape,

@@ -52,6 +52,7 @@ Każdy kończy się czymś, co da się sprawdzić.
 5. ✅ **VPS.** Paczka moda, usługi systemd, zapis mózgu przy zatrzymaniu usługi, pomiar obciążenia. Gotowe, gdy oba programy działają razem, a serwer trzyma 20 TPS. Wynik jest w „Pomiar na VPS”.
 
 6. ✅ **Prawdziwe neurony.** Tryb `control = "neurons"`: zmysły i ruch na neuronach o znanej roli zamiast wyboru z listy. Kod, testy i porównanie z siecią przetasowaną są na gałęzi `minecraft-neurony`. Na VPS jedno spojrzenie liczy się 69 ms, czyli 34% jednego rdzenia przy 5 spojrzeniach na sekundę. Wdrożone na VPS i sprawdzone w grze 29.12.2026.
+7. **Pełne zmysły.** Obraz świata na fotoreceptorach, węch, słuch, wiatr, pogoda i odczyt z większej liczby neuronów ruchu (mod 0.5.0). W zwykłej scenie reaguje 22% mózgu zamiast 0,8%. Kod, testy i porównanie z siecią przetasowaną są gotowe. Zostało wdrożenie i próba na serwerze.
 
 Pierwsza wersja do zabawy jest po etapie 3.
 

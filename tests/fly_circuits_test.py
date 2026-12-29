@@ -1,5 +1,6 @@
 """Tryb neuronów: czy prawdziwe obwody muchy prowadzą od zmysłu do ruchu."""
 import asyncio
+import base64
 import json
 import sys
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "symulacja" / "minecraft")]
 
 import numpy as np
 
@@ -16,8 +17,10 @@ from mucha.brain import FlyBrain
 from mucha.config import load_config
 from mucha.connectome import Connectome
 from mucha.fly_circuits import FlyCircuits
+from mucha.fly_eyes import Image
 from mucha.minecraft_mind import MinecraftMind
-from mucha.minecraft_senses import feel, see
+from mucha.minecraft_senses import feel, see, smell_and_hear
+from swiat import picture
 
 ALA = "0b0f3a52-7d7e-4a51-9d0c-000000000001"
 
@@ -33,12 +36,46 @@ def geometry():
     assert player(0)["loom"] == (0.0, 0.0) and player(0, closing=-5.0)["loom"] == (0.0, 0.0)
     assert sum(player(0, 3.0, 5.6)["loom"]) > sum(player(0, 3.0, 1.3)["loom"]) > 0
     assert player(0, pull=0.0)["object"] == (0.0, 0.0)
-    assert see([]) == {"object": (0.0, 0.0), "loom": (0.0, 0.0)}
-    assert feel({}) == {}
+    assert player(0)["small"] == (0.0, 0.0) and player(0, distance=25.0)["small"][0] > 0
+    assert set(see([]).values()) == {(0.0, 0.0)}
+    assert set(feel({})) == {"daylight"}, "bez danych nie czuje pogody"
+    snow, desert = feel({"warmth": -0.5}), feel({"warmth": 2.0, "dry": True})
+    assert snow["cold"][0] > 0 and "heat" not in snow and desert["heat"][0] > 0 and desert["dry"][0] > 0
+    assert feel({"speed": 4.0})["wind"][0] > feel({"speed": 1.0})["wind"][0] > 0
+    steps = smell_and_hear([dict(azimuth=90.0, distance=3.0, closing=4.0, scent=["ORN_DL5"])])
+    assert steps["sound"][1] > steps["sound"][0] > 0 and steps["ORN_DL5"][1] > steps["ORN_DL5"][0] > 0
+    assert smell_and_hear([dict(azimuth=0.0, distance=30.0, closing=4.0, scent=["ORN_DL5"])]) == {}
     hurt = feel({"hurt": -90.0})
     assert hurt["loom"][0] > hurt["loom"][1] and "touch" in hurt
     assert "surface" in feel({"air": True, "surface": {"distance": 1.0, "closing": 3.0}})
     assert "surface" not in feel({"air": False, "surface": {"distance": 1.0, "closing": 3.0}})
+
+
+def eyes(body):
+    for bad in (None, 5, "???", base64.b64encode(b"za krotkie").decode()):
+        assert Image.decode(bad) is None
+    raw = np.zeros((3, 9, 24), np.int8)
+    raw[0], raw[1, 4, 6], raw[2, 0, 0] = 127, -45, 10
+    image = Image.decode(base64.b64encode(raw.tobytes()).decode())
+    assert image.right[4, 6] == -90 and image.up[0, 0] == 20 and abs(image.light[0, 0] - 0.5) < 0.01
+
+    # Obrót w prawo przesuwa świat w lewo: w lewym oku w tył (T4a), w prawym w przód (T4b).
+    seen = dict(zip(("light", *"abcd"), body.eyes.stimuli(picture(yaw=90.0))))
+    left, right = ~body.eyes._right_eye["a"], body.eyes._right_eye["b"]
+    assert seen["a"][1][left].mean() > 0.1 and seen["a"][1][~left].max() == 0
+    assert seen["b"][1][right].mean() > 0.1 and seen["b"][1][~right].max() == 0
+
+    # Dalej prowadzi już tylko sieć: neurony kursu skręcają przeciwnie do obrotu.
+    for spin in (90.0, -90.0):
+        for _ in range(25):
+            body.tick({}, picture())
+        moves = [body.tick({}, picture(yaw=spin)) for _ in range(15)][5:]
+        course = np.mean([m.levels["course:right"] - m.levels["course:left"] for m in moves])
+        print("obrót %+.0f: neurony kursu %+.1f" % (spin, course))
+        assert course * spin < 0 and abs(course) > 1.5
+    who = body.scent(7)
+    assert who == body.scent(7) != body.scent(8) and len(set(who)) == 6
+    assert set(body.tick({x: (0.3, 0.3) for x in who}).levels)
 
 
 def circuits(body):
@@ -98,7 +135,8 @@ async def mind_uses_neurons(brain, body):
     mind._circuits = body
     assert not mind._flying(), "bez obrazu z moda ma działać stary tryb"
     row = dict(kind="player", id=ALA, azimuth=-60.0, distance=3.0, closing=2.0, size=1.8)
-    vision = {"type": "vision", "air": True, "light": 1.0, "objects": [row]}
+    picture_data = base64.b64encode(np.full(648, 40, np.uint8).tobytes()).decode()
+    vision = {"type": "vision", "air": True, "light": 1.0, "objects": [row], "image": picture_data}
     await mind.receive(vision)
     assert mind._flying()
 
@@ -109,6 +147,8 @@ async def mind_uses_neurons(brain, body):
         seen[value] = mind._stimuli(vision)
     assert seen[-0.8]["object"][0] < seen[0.0]["object"][0] < seen[0.8]["object"][0]
     assert seen[-0.8]["loom"][0] > seen[0.0]["loom"][0] > seen[0.8]["loom"][0]
+    scent = [k for k in seen[0.0] if k.startswith("ORN_")]
+    assert len(scent) == 6 and seen[0.0][scent[0]][0] > seen[0.0][scent[0]][1], "woń ma być z lewej"
     monster = mind._stimuli({**vision, "objects": [{**row, "kind": "monster"}]})
     assert monster["object"] == (0.0, 0.0) and monster["loom"][0] > 0
 
@@ -150,13 +190,14 @@ def main():
         discord = np.array(brain.state)
         body = FlyCircuits(brain)
         body.calibrate()
+        eyes(body)
         circuits(body)
         dead_network(brain, body)
         asyncio.run(mind_uses_neurons(brain, body))
         assert np.array_equal(discord, np.array(brain.state)), "lot zmienił aktywność mózgu Discorda"
         start = time.perf_counter()
         for _ in range(20):
-            body.tick({})
+            body.tick({}, picture())
         print("jedno spojrzenie: %.0f ms" % ((time.perf_counter() - start) * 50))
     print("FLY CIRCUITS TEST OK")
 

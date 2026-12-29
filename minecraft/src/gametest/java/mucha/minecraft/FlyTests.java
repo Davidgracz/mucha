@@ -629,6 +629,29 @@ public final class FlyTests {
         public void stop() {}
     }
 
+    @GameTest(template = ROOM, batch = ALONE + "_9")
+    public static void obraz_z_oczu(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);
+        ServerPlayer player = player(helper, 2.5, 1.0, 5.5); // po prawej
+        try {
+            Eyes.image(fly, 4);
+            String still = Eyes.image(fly, 4);
+            helper.assertTrue(Eyes.pixel(still, 0, 90, 0) < Eyes.pixel(still, 0, -90, 0), "gracz ma być ciemną plamą po prawej");
+            for (int right = -180; right < 180; right += 15) {
+                helper.assertTrue(Eyes.pixel(still, 1, right, -30) == 0 && Eyes.pixel(still, 2, right, -30) == 0, "stoi, a obraz się rusza");
+            }
+            fly.setYRot(fly.getYRot() + 18.0F); // 90 stopni na sekundę w prawo, więc świat ucieka w lewo
+            String turned = Eyes.image(fly, 4);
+            helper.assertTrue(Math.abs(Eyes.pixel(turned, 1, 0, -30) + 90) <= 4, "zły obrót: " + Eyes.pixel(turned, 1, 0, -30));
+            helper.assertTrue(Math.abs(Eyes.pixel(turned, 1, 105, -30) + 90) <= 4, "zły obrót z boku");
+            fly.setPos(fly.position().add(0.0, 0.5, 0.0)); // w górę, więc ziemia ucieka w dół
+            helper.assertTrue(Eyes.pixel(Eyes.image(fly, 4), 2, 0, -30) < -10, "nie widać wznoszenia");
+        } finally {
+            leave(player); // zostawiony gracz ściągałby muchy z innych testów
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = ROOM, batch = ALONE + "_8")
     public static void sklada_glos_z_kawalkow(GameTestHelper helper) {
         FlyBody fly = fly(helper, 5.5, 1.0, 5.5, true);

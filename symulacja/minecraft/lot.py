@@ -13,26 +13,29 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / "symulacja" / "connectome")]
+sys.path[:0] = [str(ROOT), str(ROOT / "symulacja" / "connectome"), str(Path(__file__).parent)]
 from tasowanie import shuffle
 
 from mucha.brain import FlyBrain
 from mucha.config import load_config
 from mucha.connectome import Connectome
 from mucha.fly_circuits import FlyCircuits
+from mucha.fly_eyes import directions
 from mucha.minecraft_senses import see
+from swiat import picture
 
 DT = 0.2
 
 
 def network(kind, seed):
     c = Connectome.load(ROOT / "data" / "connectome")
+    view = directions(c)  # oko jest to samo, tasują się tylko połączenia
     if kind == "shuf":
         group = np.unique(np.asarray(c.neuron_meta["super_class"]).astype(str), return_inverse=True)[1]
         c.matrix = shuffle(c.matrix, seed, group)
     cfg = load_config(ROOT / "config.toml").brain
     cfg.backend, cfg.state_file = "cpu", Path(tempfile.gettempdir()) / "mucha-brak.npz"
-    body = FlyCircuits(FlyBrain(c, cfg), seed)
+    body = FlyCircuits(FlyBrain(c, cfg), seed, view)
     body.calibrate()
     return body
 
@@ -42,9 +45,23 @@ def bearing(pos, heading, other):
     return (math.degrees(math.atan2(dx, dy)) - heading + 180) % 360 - 180, math.hypot(dx, dy)
 
 
+def look(body, objects, extra=None, **world):
+    """Pełny zestaw zmysłów: obiekty, obraz całego świata i wiatr z własnego lotu."""
+    wind = min(0.3, 0.05 * world.get("forward", 0.0))
+    inputs = {**see(objects), "daylight": (0.2, 0.2), "wind": (wind, wind), **(extra or {})}
+    return body.tick(inputs, picture(objects=objects, **world))
+
+
 def quiet(body, n=25):
     for _ in range(n):
-        body.tick({})
+        look(body, [])
+
+
+def course(body, spin, seconds=4):
+    """Coś obraca Muchę. Czy neurony skręcają w przeciwną stronę?"""
+    quiet(body)
+    turns = [look(body, [], yaw=spin).turn for _ in range(int(seconds / DT))]
+    return -np.sign(spin) * float(np.mean(turns[3:]))
 
 
 def pursuit(body, angle, seconds=16):
@@ -52,15 +69,17 @@ def pursuit(body, angle, seconds=16):
     quiet(body)
     pos, heading, before = np.zeros(2), 0.0, None
     target = 10 * np.array([math.sin(math.radians(angle)), math.cos(math.radians(angle))])
-    best, turned = 10.0, None
+    best, turned, rate, v = 10.0, None, 0.0, 0.0
     for k in range(int(seconds / DT)):
         az, d = bearing(pos, heading, target)
         closing = 0.0 if before is None else (before - d) / DT
         before = d
-        m = body.tick(see([dict(azimuth=az, distance=d, closing=closing, size=1.8, kind="player")]))
+        m = look(body, [dict(azimuth=az, distance=d, closing=closing, size=1.8, kind="player")],
+                 forward=v, yaw=rate)
         if k == 7:
             turned = heading
-        heading += (m.turn * 180 + (m.escape * 400 if m.escape else 0)) * DT
+        rate = m.turn * 180 + (m.escape * 400 if m.escape else 0)
+        heading += rate * DT
         v = 4.0 * m.speed + (4 if m.escape else 0)
         pos = pos + v * DT * np.array([math.sin(math.radians(heading)), math.cos(math.radians(heading))])
         best = min(best, d)
@@ -72,7 +91,8 @@ def attack(body, angle, speed):
     quiet(body)
     d, before = 12.0, 12.0
     while d > 0.8:
-        m = body.tick(see([dict(azimuth=angle, distance=d, closing=(before - d) / DT, size=1.8, kind="player")]))
+        m = look(body, [dict(azimuth=angle, distance=d, closing=(before - d) / DT, size=1.8, kind="player")],
+                 height=0.3)
         if m.escape:
             return True, d, m.escape * angle < 0
         before, d = d, d - speed * DT
@@ -82,7 +102,7 @@ def attack(body, angle, speed):
 def taste(body, kind):
     quiet(body)
     for k in range(25):
-        if body.tick({x: (0.4, 0.4) for x in kind}).feed:
+        if look(body, [], {x: (0.4, 0.4) for x in kind}, height=0.3).feed:
             return (k + 1) * DT
     return None
 
@@ -103,12 +123,15 @@ def main():
     for name, k in (("cukier", ["sugar"]), ("gorycz", ["bitter"]), ("nic", [])):
         r = [taste(body, k) for _ in range(5)]
         out[f"je_{name}"] = round(float(np.mean([x is not None for x in r])), 2)
-    m = [body.tick({}) for _ in range(300)]
+    k = [course(body, spin) for spin in (-90, 90) * 3]
+    out["trzyma_kurs"] = round(float(np.mean([x > 0.05 for x in k])), 2)
+    out["trzyma_kurs_skret"] = round(float(np.mean(k)), 2)
+    m = [look(body, []) for _ in range(300)]
     out["falszywa_ucieczka/min"] = sum(bool(x.escape) for x in m)
     landed = []
     for _ in range(6):
         quiet(body)
-        landed.append(any(body.tick({"surface": (0.4, 0.4)}).land for _ in range(10)))
+        landed.append(any(look(body, [], {"surface": (0.4, 0.4)}, height=0.6, sink=2.0).land for _ in range(10)))
     out["laduje_od_powierzchni"] = round(float(np.mean(landed)), 2)
     out["start/min"] = sum(x.takeoff for x in m)
     out["laduje_samo/min"] = sum(x.land for x in m)

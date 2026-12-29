@@ -9,6 +9,9 @@ from __future__ import annotations
 import math
 
 STRONGEST = 0.5
+SMALL = 0.15       # rad, ok. 9°: tak mały obiekt widzą neurony małych obiektów
+SCENT_RANGE = 10.0
+STEPS_RANGE = 12.0
 OBJECT = 0.25  # obojętny obiekt; zapas jest na sympatię i zapach jedzenia
 
 
@@ -25,7 +28,7 @@ def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float
 
     Opcjonalnie: pull i fear, czyli jak bardzo ten ktoś ją ciągnie i niepokoi.
     """
-    chase, loom = [0.0, 0.0], [0.0, 0.0]
+    chase, loom, small = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
     for item in objects:
         distance = max(0.3, float(item["distance"]))
         size = float(item["size"])
@@ -36,14 +39,45 @@ def see(objects: list[dict], light: float = 1.0) -> dict[str, tuple[float, float
         for side, share in enumerate(_sides(float(item["azimuth"]))):
             chase[side] += OBJECT * pull * share
             loom[side] += STRONGEST * fear * share
+            if angle < SMALL:
+                small[side] += OBJECT * pull * share
     return {
         "object": tuple(min(STRONGEST, light * x) for x in chase),
         "loom": tuple(min(STRONGEST, light * x) for x in loom),
+        "small": tuple(min(STRONGEST, light * x) for x in small),
     }
 
 
+def smell_and_hear(objects: list[dict]) -> dict[str, tuple[float, float]]:
+    """Woń osób i odgłos kroków. scent: receptory, z których składa się woń tej osoby."""
+    inputs: dict[str, tuple[float, float]] = {}
+
+    def add(key, value, azimuth):
+        # Czułki są blisko siebie, więc strony różnią się słabiej niż w oczach.
+        tilt = 0.3 * math.sin(math.radians(azimuth))
+        old = inputs.get(key, (0.0, 0.0))
+        inputs[key] = (
+            min(STRONGEST, old[0] + value * (1.0 - tilt)),
+            min(STRONGEST, old[1] + value * (1.0 + tilt)),
+        )
+
+    for item in objects:
+        distance, azimuth = float(item["distance"]), float(item["azimuth"])
+        near = max(0.0, 1.0 - distance / SCENT_RANGE)
+        for odor in item.get("scent") or () if near else ():
+            add(odor, 0.4 * near, azimuth)
+        moving = min(1.0, abs(float(item["closing"])) / 5.0)
+        loud = moving * max(0.0, 1.0 - distance / STEPS_RANGE)
+        if loud > 0.0:
+            add("sound", 0.3 * loud, azimuth)
+    return inputs
+
+
 def feel(vision: dict) -> dict[str, tuple[float, float]]:
-    """Reszta zmysłów z wiadomości "vision": powierzchnie, ogień, deszcz, ból."""
+    """Reszta zmysłów z wiadomości "vision": powierzchnie, pogoda, wiatr, ból.
+
+    Pola speed, warmth i dry przysyła mod od wersji 0.5.0.
+    """
     inputs = {}
 
     def both(key, value):
@@ -58,9 +92,18 @@ def feel(vision: dict) -> dict[str, tuple[float, float]]:
         both("heat", STRONGEST * max(0.0, 1.0 - float(vision["fire"]) / 5.0))
     if vision.get("rain") is True:
         both("rain", 0.2)
+    elif vision.get("dry") is True:
+        both("dry", 0.2)
+    both("daylight", 0.3 * float(vision.get("light", 1.0)))
+    both("wind", min(0.3, 0.05 * float(vision.get("speed", 0.0))))
+    warmth = float(vision.get("warmth", 0.8))  # skala gry: śnieg poniżej 0.15, pustynia 2.0
+    both("cold", min(0.3, 0.15 - warmth))
+    if warmth > 1.2:
+        inputs["heat"] = tuple(max(0.2, x) for x in inputs.get("heat", (0.0, 0.0)))
     if vision.get("hurt") is not None:
         # Cios to coś, co błyskawicznie nadlatuje i dotyka.
         both("touch", STRONGEST)
+        both("eyelash", STRONGEST)
         inputs["loom"] = tuple(STRONGEST * x for x in _sides(float(vision["hurt"])))
         if not any(inputs["loom"]):  # cios od tyłu czuć po obu stronach
             inputs["loom"] = (STRONGEST, STRONGEST)

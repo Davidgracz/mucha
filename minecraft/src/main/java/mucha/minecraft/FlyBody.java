@@ -86,6 +86,8 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     @Nullable private Vec3 bumpFrom;
     /** Odległości z poprzedniego spojrzenia, żeby zmierzyć szybkość zbliżania. */
     Map<UUID, Double> distances = Map.of();
+    /** Poprzednie spojrzenie, do policzenia ruchu obrazu. */
+    @Nullable Eyes.Pose lastLook;
     @Nullable private Steering steering;
     private int steeringEnds;
     private int hopEnds;

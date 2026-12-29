@@ -19,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -142,6 +143,12 @@ final class Senses {
         }
         fly.distances = seen;
         vision.add("objects", objects);
+
+        vision.addProperty("image", Eyes.image(fly, ticks));
+        vision.addProperty("speed", fly.getDeltaMovement().length() * 20.0);
+        Biome biome = level.getBiome(fly.blockPosition()).value();
+        vision.addProperty("warmth", biome.getBaseTemperature());
+        vision.addProperty("dry", !biome.hasPrecipitation());
 
         Vec3 from = fly.position().add(0.0, 0.2, 0.0);
         Vec3 ahead = Vec3.directionFromRotation(0.0F, fly.getYRot());

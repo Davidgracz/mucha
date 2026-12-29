@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.4.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.5.0.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
@@ -26,19 +26,25 @@ Bez połączenia mucha siada w najbliższym bezpiecznym miejscu i śpi. Mod sam 
 Ustawia się je u bota: `control` w sekcji `[minecraft]`.
 
 - **`"options"` (domyślny):** co 3 sekundy sieć wybiera jedną z możliwości podanych przez kod.
-- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0; ze starszym bot sam wraca do wyboru z listy.
+- **`"neurons"`:** nie ma listy możliwości. 5 razy na sekundę gra pobudza prawdziwe neurony zmysłów muszki owocowej, a lot wynika z jej prawdziwych neuronów ruchu. Wymaga moda 0.3.0, a do pełnych zmysłów 0.5.0; ze starszym niż 0.3.0 bot sam wraca do wyboru z listy.
 
 | Co się dzieje w grze | Neurony zmysłów | Neurony ruchu | Skutek |
 |---|---|---|---|
-| widzi gracza | LC9, LC10a | DNp09, DNa02 | skręca i leci w jego stronę |
+| cały obraz: jasność i ruch w 216 kierunkach | fotoreceptory R1-6, R7, R8 oraz T4, T5 (razem ok. 21 tys.) | DNp15 | trzyma kurs, gdy świat się obraca |
+| widzi gracza | LC9, LC10a; małego i dalekiego LC11, LC18, LC21 | DNp09, DNa02 | skręca i leci w jego stronę |
 | coś szybko się zbliża albo ją uderza | LC4, LPLC2 | DNp01, DNp02, DNp04, DNp11 | ucieka w przeciwną stronę |
 | zbliża się ściana albo ziemia | LPLC4 | DNp07, DNp10 | ląduje |
-| czuje cukier albo gorycz | LB3, LB2d, LB1 | MN9 | wysuwa ssawkę i je, albo nie |
+| czuje cukier albo gorycz | LB3, LB2d, LB1 | MN9 i 7 innych typów | wysuwa ssawkę i je, albo nie |
+| ktoś jest blisko | węch: każdy ma własną, stałą woń z 6 rodzajów receptorów ORN | - | sieć ma po czym poznać osobę |
+| kroki, wiadomość na czacie, pęd powietrza | JO | - | wpływa tylko przez sieć |
+| światło, zimno, upał, deszcz, susza | oczka, TRN, HRN | - | wpływa tylko przez sieć |
 | nic szczególnego | - | DNg02 | siła lotu, czyli wysokość |
 
 W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo stój, wtedy podleci sama. Osoba, którą lubi, płoszy ją mniej, a nielubiana bardziej. Gorzkie rzeczy (oko pająka, zgniłe mięso, trujący ziemniak) też można jej podać.
 
-**Co dalej robi kod:** mierzy odległości i kąty, ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
+W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
+
+**Co dalej robi kod:** mierzy odległości i kąty, sam wskazuje sieci obiekty i to, co szybko nadlatuje (z samego obrazu ta sieć ich nie rozpoznaje), ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
 
 Lot liczy się na tych samych połączeniach i z tym samym wyuczeniem co mózg na Discordzie, ale jako osobna, szybsza aktywność. Inaczej Mucha na Discordzie szybciej by zapominała. Porównanie z siecią przetasowaną: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
 
@@ -105,7 +111,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 |---|---|
 | `senses` | `busy`, `night`, `rain`, `hurt`, `voice` (czy ktoś usłyszy jej głos), `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
 | `chat` | `id`, `name`, `text` |
-| `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt` |
+| `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt`, `speed`, `warmth`, `dry`, `image` (base64, 3 × 216 bajtów: jasność, ruch w prawo, ruch w górę) |
 | `touch` | `kind`: `offer`, `fed`, `pet`, `hit`, `kill`; `id`, `name` (bez nich: krzywda bez winnego) |
 | `link` | `id`, `name` |
 
@@ -135,7 +141,7 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 23 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 24 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 

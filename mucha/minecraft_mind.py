@@ -43,7 +43,8 @@ from typing import Callable
 
 from . import minecraft_voice
 from .fly_circuits import FlyCircuits, Movement
-from .minecraft_senses import STRONGEST, feel, see
+from .fly_eyes import Image
+from .minecraft_senses import STRONGEST, feel, see, smell_and_hear
 
 log = logging.getLogger("mucha.minecraft")
 
@@ -95,6 +96,7 @@ LOOK_SECONDS = 10       # na tyle jedna prośba włącza wzrok w modzie
 BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
 TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
 PET_SECONDS = 1.0
+VOICE_SECONDS = 1.0     # tak długo słyszy czyjąś wiadomość
 
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # bez podobnych do siebie
 CODE_LENGTH = 6
@@ -264,7 +266,9 @@ class MinecraftMind:
         self._eyes = asyncio.Event()
         self._seen = -math.inf
         self._taste: dict | None = None
+        self._scents: dict[int, list[str]] = {}
         self._petted = -math.inf
+        self._called = -math.inf
         self._doing = ""
 
         # Głos przez Simple Voice Chat
@@ -285,6 +289,7 @@ class MinecraftMind:
             return
         elif data["type"] == "chat":
             self._chat.append(data)
+            self._called = time.monotonic()
         elif data["type"] in ("touch", "link"):
             self._touches.append(data)
         else:
@@ -473,7 +478,10 @@ class MinecraftMind:
                 continue
             try:
                 # Osobny wątek i osobna aktywność: Discord na to nie czeka.
-                movement = await asyncio.to_thread(self._circuits.tick, self._stimuli(vision))
+                image = Image.decode(vision["image"]) if "image" in vision else None
+                movement = await asyncio.to_thread(
+                    self._circuits.tick, self._stimuli(vision), image
+                )
                 await self._steer(movement, vision)
             except Exception:
                 log.exception("Błąd sterowania lotem w Minecrafcie")
@@ -494,14 +502,19 @@ class MinecraftMind:
                 # muchy wzmacnia pociąg do tego, co widzi.
                 row["pull"] = max(0.0, 1.0 + (LIKED if feeling > 0 else 1.0) * feeling)
                 row["fear"] = 1.0 - 0.7 * feeling if feeling > 0 else 1.0 - feeling
+                if who is not None:
+                    row["scent"] = self._scent(who)
                 if row.get("food") is True:
                     row["pull"] *= 1.0 + 0.5 * hunger
                     smell = max(smell, STRONGEST * _closeness(row["distance"], 8.0))
             objects.append(row)
         inputs = see(objects, max(0.2, min(1.0, float(vision.get("light", 1.0)))))
-        for key, sides in feel(vision).items():
-            old = inputs.get(key, (0.0, 0.0))
-            inputs[key] = tuple(max(a, b) for a, b in zip(old, sides))
+        for extra in (feel(vision), smell_and_hear(objects)):
+            for key, sides in extra.items():
+                old = inputs.get(key, (0.0, 0.0))
+                inputs[key] = tuple(max(a, b) for a, b in zip(old, sides))
+        if now - self._called < VOICE_SECONDS:
+            inputs["sound"] = (STRONGEST, STRONGEST)
         inputs["smell"] = (smell, smell)
         if self._taste is not None:
             strength = 0.2 + 0.3 * hunger if self._taste["kind"] == "sugar" else STRONGEST
@@ -509,6 +522,14 @@ class MinecraftMind:
         if now - self._petted < PET_SECONDS:
             inputs["touch"] = tuple(max(0.05, x) for x in inputs.get("touch", (0.0, 0.0)))
         return inputs
+
+    def _scent(self, who: int) -> list[str]:
+        """Każdy pachnie inaczej i zawsze tak samo, więc sieć ma po czym poznać osobę."""
+        if who not in self._scents:
+            if len(self._scents) >= MAX_NAMES:
+                self._scents.clear()
+            self._scents[who] = self._circuits.scent(who)
+        return self._scents[who]
 
     async def _steer(self, movement: Movement, vision: dict) -> None:
         send = self.client.minecraft.send
@@ -584,7 +605,7 @@ class MinecraftMind:
         """Czy zjeść to, co podaje gracz: głód zachęca, niechęć do osoby zniechęca."""
         client = self.client
         if self._flying():
-            # Sam smak na języku. Zje, jeśli sieć wysunie ssawkę (MN9).
+            # Sam smak na języku. Zje, jeśli sieć wysunie ssawkę.
             if self._taste is None:
                 self._taste = {
                     "kind": "bitter" if bitter else "sugar", "player": uuid_text,
