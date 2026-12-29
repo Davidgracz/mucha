@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.6.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.6.1.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
@@ -45,6 +45,8 @@ W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo st
 
 W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
 
+**Nieśmiertelność od 0.6.1.** Mucha ma stale pełne zdrowie. Gra nadal rozpoznaje trafienie i stosuje zwykłą przerwę między ciosami. Nawet przy bardzo silnym trafieniu Mucha zachowuje ciało, przekazuje sygnał do mózgu i może zareagować. Cios odrzucony przez grę nie daje kolejnego sygnału. Po wypadnięciu poza świat Mucha wraca nad ostatnie dostępne miejsce odpoczynku lub nad mapę w tej samej kolumnie. Komenda `/mucha przywolaj` nadal celowo wymienia ciało. Zapisane odrodzenie ze starszej wersji zostanie dokończone.
+
 **Trafienia.** W trybie `neurons` pole `vision.hurt` podaje kierunek uderzenia w stopniach. Gdy przed kolejnym obliczeniem ruchu przyjdzie kilka klatek, bot bierze najnowszy obraz i raz przekazuje kierunek ostatniego trafienia. Po 2 sekundach sygnał wygasa. Kod zamienia trafienie na bodźce dotyku i zbliżania się obiektu. O ucieczce decyduje aktywność sieci odczytana według dotychczasowego progu. Test odbioru klatek można uruchomić przez `python tests/minecraft_vision_buffer_test.py`.
 
 **Głód.** Kod podaje tylko poziom cukru we krwi: spada z czasem, w locie dwa razy szybciej (pełny brzuch starcza na 4 minuty lotu), a posiłek podnosi go o połowę. O tym, czy słodkie ją ciągnie i smakuje, decyduje aktywność neuronów głodu i sytości. Konektom nie zawiera hormonów, więc ich działanie to uproszczenie modelu. Co jest z danych, a co z modelu: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
@@ -55,7 +57,7 @@ Lot liczy się na tych samych połączeniach i z tym samym wyuczeniem co mózg n
 
 ## Panel Muchy
 
-Operator (poziom 2) otwiera panel przez `/mucha panel`. Spacja przełącza jasność i ruch, Esc zamyka ekran. Gra toczy się dalej. Wymagany jest mod 0.6.0 na serwerze i u graczy. Pełne dane dostarcza bot z tej samej wersji kodu z `control = "neurons"`.
+Operator (poziom 2) otwiera panel przez `/mucha panel`. Spacja przełącza jasność i ruch, Esc zamyka ekran. Gra toczy się dalej. Dla nieśmiertelnej Muchy użyj moda 0.6.1 na serwerze i u graczy. Pełne dane dostarcza bot z tej samej wersji kodu z `control = "neurons"`.
 
 - **Oczy** pokazują tę samą panoramę 24 × 9 pól, którą dostaje bot. Przód jest w środku, tył przy krawędziach. Pod obrazem widać kierunek i odległość do najbliższego widocznego gracza, słodyczy w dłoni i potwora. Dla ognia znamy tylko odległość.
 - **Ciało** podaje zdrowie, bieżącą czynność i czas od ostatniego trafienia. **Sygnał bólu** świeci przez sekundę po tym, jak bot przetworzy klatkę z trafieniem. To informacja o bodźcu w symulacji. Reakcję ruchową widać osobno.
@@ -77,10 +79,10 @@ Gdy na serwerze jest [Simple Voice Chat](https://modrinth.com/plugin/simple-voic
 
 | W grze | Skutek |
 |---|---|
-| prawy przycisk z cukrem, miodem albo owocem w ręku | podajesz jej jedzenie; czy zje, wybiera sieć. Zjedzone leczy i jest nagrodą |
+| prawy przycisk z cukrem, miodem albo owocem w ręku | podajesz jej jedzenie; czy zje, wybiera sieć. Posiłek wpływa na sytość i jest nagrodą |
 | prawy przycisk pustą ręką | głaskanie, mniejsza nagroda. Liczy się najwyżej raz na 45 sekund |
 | uderzenie | kara i strach przed Tobą. Liczy się najwyżej raz na 20 sekund, a kolejne bolą bardziej |
-| zabicie | duża kara. Po 10 sekundach wraca tam, gdzie ostatnio siedziała. Niczego nie zapomina |
+| silny cios | zwykły sygnał trafienia, pełne HP, bez odrodzenia i kary za zabicie |
 
 Serduszka oznaczają, że się czegoś nauczyła, złe chmurki, że zapamięta krzywdę, a dym, że odmówiła jedzenia.
 
@@ -129,7 +131,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `senses` | `busy`, `night`, `rain`, `hurt`, `voice` (czy ktoś usłyszy jej głos), `players` (`id`, `name`, `distance`, `food`), `threats` (`kind`: `monster`, `fire`, `attacker`; `distance`, `x`, `y`, `z`), `places` (`key`, `x`, `y`, `z`) |
 | `chat` | `id`, `name`, `text` |
 | `vision` | co 0,2 s po prośbie `look`: `objects` (`kind`, `id`, `azimuth`, `distance`, `closing`, `size`, `food`), `surface`, `air`, `light`, `rain`, `fire`, `hurt`, `speed`, `warmth`, `dry`, `image` (base64, 3 × 216 bajtów: jasność, ruch w prawo, ruch w górę) |
-| `touch` | `kind`: `offer`, `fed`, `pet`, `hit`, `kill`; `id`, `name` (bez nich: krzywda bez winnego) |
+| `touch` | `kind`: `offer`, `fed`, `pet`, `hit` (`kill` tylko w starszych wersjach), `id`, `name` (bez nich: krzywda bez winnego) |
 | `link` | `id`, `name` |
 
 | Od Muchy | Działanie |
@@ -158,7 +160,7 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 25 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 26 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 

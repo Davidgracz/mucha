@@ -1,5 +1,24 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Nieśmiertelność i odbiór trafień, 29.12.2026
+
+W wersji 0.6.0 po utracie 4 HP ciało mogło umrzeć, zanim przekazało do sieci kierunek ciosu. W 0.6.1 gra nadal ocenia trafienie przez `super.hurt`, a ciało przy zapisie zdrowia zachowuje maksimum. Kod bota, progi i połączenia sieci pozostały bez zmian.
+
+**Próba logiki w JVM.** W izolowanej próbie metod ciała z zastępczą obsługą obrażeń gry cios za 100 HP w 0.6.0 kończył się śmiercią. W 0.6.1 po 107 przyjętych trafieniach (4 ciosy gracza, 100 obrażeń środowiskowych i 3 upadki w pustkę) ciało miało 4/4 HP i przekazało 107 sygnałów. Dwa odrzucone trafienia nie dodały sygnałów. To osobny test logiki, bez uruchamiania świata.
+
+**Próba sieci.** Dla 139 255 neuronów powtórzono próbę panelu z nowymi ziarnami, przy cukrze 0,47. W każdej serii po 25 klatkach rozgrzewki było 50 odczytów i 5 trafień (−90°, 90°, 0°, 180°, 90°). Po każdym trafieniu przed odczytem dochodziła też zwykła klatka. Pole `touch` na wejściu i `hit_signal` w odpowiedzi były zgodne z obecnością trafienia we wszystkich 200 odczytach.
+
+| Ziarno | Połączenia | Sygnały trafień | Klatki z niezerowym `escape` |
+|---|---|---:|---:|
+| 2912269 | oryginalne | 5/5 | 19/50 |
+| 2912269 | przetasowane | 5/5 | 0/50 |
+| 2912270 | oryginalne | 5/5 | 22/50 |
+| 2912270 | przetasowane | 5/5 | 0/50 |
+
+Liczba klatek z ucieczką nie określa liczby osobnych reakcji. Próba sieci zaczyna się od wiadomości `vision`, więc nie sprawdza działania samego serwera gry.
+
+Kod moda i 26 testów gry skompilowano na Javie 21 z NeoForge 21.1.268. Przeszły `PanelTest.verify()` oraz próby geometrii, obrazu, ruchu, głodu, wyłączonej sieci i sterowania przez neurony w Pythonie. Do wykonania pozostaje pełny GameTest w grze, w tym ponowne trafienie po przerwie, ogień, powrót z pustki i zachowanie ciała po 230 tickach.
+
 ## Panel Muchy, 29.12.2026
 
 Próba lokalna na 139 255 neuronach. Dla każdego z dwóch ziaren i obu układów połączeń po 25 klatkach rozgrzewki wykonano 50 odczytów, przy stałym cukrze 0,47. Co 10 klatek trafienie (kolejno −90°, 90°, 0°, 180°, 90°) poprzedzało zwykłą klatkę w tym samym cyklu odczytu.

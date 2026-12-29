@@ -116,12 +116,11 @@ final class MuchaServer {
         if (body(((ServerLevel) fly.level()).getServer()) == fly) look(fly);
     }
 
-    // ---- dotyk i śmierć ----------------------------------------------------
+    // ---- dotyk ----------------------------------------------------
 
     /** Zgłasza mózgowi, co ktoś zrobił Musze. Bez gracza: krzywda bez winnego. */
     static void onTouch(FlyBody fly, String kind, @Nullable Player player) {
         if (manual || !connected()) return;
-        // Zabitej nie ma już wśród żywych, więc porównujemy numer, a nie ciało.
         if (!fly.getUUID().equals(data(((ServerLevel) fly.level()).getServer()).id)) return;
         JsonObject message = player == null ? new JsonObject() : person(player);
         message.addProperty("type", "touch");
@@ -146,22 +145,7 @@ final class MuchaServer {
         return true;
     }
 
-    static void onDeath(FlyBody fly) {
-        ServerLevel level = (ServerLevel) fly.level();
-        Registered data = data(level.getServer());
-        if (!fly.getUUID().equals(data.id)) return;
-        Voice.stop();
-        // Bez pewnego miejsca (np. zginęła, zanim usiadła) wraca na początek świata.
-        Vec3 where = fly.lastPerch();
-        if (where == null) {
-            level = level.getServer().overworld();
-            where = Vec3.atBottomCenterOf(level.getSharedSpawnPos());
-        }
-        data.bury(level.dimension(), where.add(0.0, 1.0, 0.0));
-        respawnTicks = RESPAWN_TICKS;
-    }
-
-    /** Śmierć nic nie kasuje w mózgu: po chwili wraca ta sama Mucha w nowym ciele. */
+    /** Dokończ odrodzenie oczekujące w zapisie świata sprzed wersji 0.6.1. */
     private static void respawn(MinecraftServer server) {
         Registered data = data(server);
         if (data.grave == null || --respawnTicks > 0) return;
@@ -278,7 +262,6 @@ final class MuchaServer {
             if (honey) player.setItemInHand(hand, ItemUtils.createFilledResult(item, player, Items.GLASS_BOTTLE.getDefaultInstance()));
             else item.consume(1, player);
             fly.report.meal();
-            fly.heal(2.0F);
             fly.playSound(SoundEvents.GENERIC_EAT, 0.4F, 1.8F);
             onTouch(fly, "fed", player);
             return true;
@@ -404,12 +387,6 @@ final class MuchaServer {
         void set(@Nullable UUID value) {
             id = value;
             grave = null;
-            setDirty();
-        }
-
-        void bury(ResourceKey<Level> level, Vec3 where) {
-            graveLevel = level;
-            grave = where;
             setDirty();
         }
 

@@ -32,7 +32,7 @@ Poza siecią zostają: szukanie drogi i omijanie ścian (to „ciało"), przerwy
 
 **Nagrody i kary:** karmienie cukrem lub owocami i głaskanie to nagroda, a uderzenie to kara. Zapisują się w pamięci konkretnej osoby.
 
-**Śmierć:** zabita mucha odradza się po chwili. Mózg się nie kasuje, zostaje tylko kara.
+**Nieśmiertelność.** Od 0.6.1 obrażenia dają sygnał trafienia przy pełnym zdrowiu. O ucieczce nadal decyduje sieć.
 
 ## Połączenie z Discordem
 
@@ -56,6 +56,7 @@ Każdy kończy się czymś, co da się sprawdzić.
 8. **Głód z neuronów.** O szukaniu słodkiego i jedzeniu decydują neurony głodu (ISN) i sytości (DILP), a nie licznik czasu. Zmiana jest tylko w bocie, mod zostaje 0.5.0. Kod, testy i próby z przecinaniem połączeń są gotowe. Wdrożone na VPS 29.12.2026. W grze głodna zjadła cukier: DILP wzrosły z -0,57 do -0,07, a apetyt spadł z 1,00 do 0,87 i po 35 s wrócił do 0,96. Zostało sprawdzić w grze pełne nasycenie (dwa posiłki pod rząd). Częste ucieczki (9 w 52 s przy karmieniu) zostają celowo: wynikają z połączeń LC4 i LPLC2 z neuronami ucieczki, a nie z reguły w kodzie.
 9. **Trafienia w trybie neuronów.** Gdy kilka klatek dotrze przed jednym odczytem, bot zapamiętuje ostatnie trafienie i przekazuje je do sieci raz. Zmiana dotyczy tylko Pythona. Mod 0.5.0 i progi ruchu zostają bez zmian. Testy odbioru i [porównanie sieci](../symulacja/minecraft/WYNIKI.md) wykonano lokalnie. Do potwierdzenia pozostaje działanie na serwerze.
 10. **Panel Muchy (mod 0.6.0).** Operator otwiera `/mucha panel` i obserwuje oczy, czynność, zdrowie, apetyt, cukier, trafienia, sygnał bólu, aktywność sieci i próg ucieczki. Spacja przełącza jasność i ruch. [Testy lokalne](../symulacja/minecraft/WYNIKI.md) przeszły. Pozostaje sprawdzić panel w grze i wdrożyć razem bota oraz mod na serwerze i u graczy.
+11. **Nieśmiertelność (mod 0.6.1).** Mucha zachowuje ciało i pełne HP również po silnym ciosie. Sygnał w panelu i reakcja sieci korzystają z dotychczasowej drogi. Stare zapisy z oczekującym odrodzeniem są obsługiwane. [Próby lokalne](../symulacja/minecraft/WYNIKI.md) obejmują porównanie sieci. Do sprawdzenia w grze pozostały m.in. obrażenia od gracza, ognia i pustki. Wdrożenie wymaga zgody.
 
 Pierwsza wersja do zabawy jest po etapie 3.
 

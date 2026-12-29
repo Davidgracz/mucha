@@ -370,9 +370,9 @@ public final class FlyTests {
         fly.interact(player, InteractionHand.MAIN_HAND);
         helper.assertTrue(player.getMainHandItem().getCount() == 5, "zjadła bez decyzji mózgu");
         fly.hurt(fly.damageSources().generic(), 2.0F);
-        float weak = fly.getHealth();
+        helper.assertTrue(fly.getHealth() == fly.getMaxHealth(), "cios obniżył HP");
         helper.assertTrue(MuchaServer.obey(fly, eat) && player.getMainHandItem().getCount() == 4, "nie zjadła");
-        helper.assertTrue(fly.getHealth() > weak, "jedzenie nie leczy");
+        helper.assertTrue(fly.getHealth() == fly.getMaxHealth(), "posiłek zmienił HP");
         player.setItemInHand(InteractionHand.MAIN_HAND, Items.HONEY_BOTTLE.getDefaultInstance());
         helper.assertTrue(MuchaServer.obey(fly, eat) && player.getMainHandItem().is(Items.GLASS_BOTTLE), "nie oddała butelki");
         player.setItemInHand(InteractionHand.MAIN_HAND, Items.STICK.getDefaultInstance());
@@ -387,36 +387,56 @@ public final class FlyTests {
         helper.succeed();
     }
 
-    /** Zabita wraca po chwili tam, gdzie ostatnio siedziała, i pamięta to zapis świata. */
-    @GameTest(template = ROOM, batch = ALONE + "_9", timeoutTicks = 900)
-    public static void odradza_sie_po_smierci(GameTestHelper helper) {
+    /** Nawet po silnym trafieniu ta sama Mucha przekazuje bodziec i nie czeka na odrodzenie. */
+    @GameTest(template = ROOM, batch = ALONE + "_9", timeoutTicks = 300)
+    public static void czuje_cios_bez_smierci(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         FlyBody fly = MuchaServer.summon(helper.getLevel(), at(helper, 5.5, 3.0, 5.5));
         MuchaServer.setManual(true);
-        Vec3[] perch = new Vec3[1];
+        try {
+            helper.assertTrue(fly.hurt(fly.damageSources().generic(), 100.0F), "odrzucony cios");
+            helper.assertTrue(fly.isAlive() && fly.getHealth() == fly.getMaxHealth(), "utrata życia");
+            helper.assertTrue(fly.report.sample(false, true, false, false).has("hitAge"), "brak trafienia w panelu");
+            helper.assertTrue(Senses.of(fly).get("hurt").getAsBoolean(), "brak bodźca w senses");
+            helper.assertTrue(Senses.vision(fly, 4).has("hurt"), "brak bodźca w vision");
+            helper.assertFalse(Senses.vision(fly, 4).has("hurt"), "powtórzony bodziec");
+            helper.assertFalse(fly.hurt(fly.damageSources().generic(), 1.0F), "zniknęła przerwa między ciosami");
+            helper.assertTrue(fly.takeBump() == null && fly.takeHurt() == null, "sygnał po odrzuconym ciosie");
+            fly.setHealth(0.0F);
+            fly.die(fly.damageSources().generic());
+            helper.assertTrue(fly.isAlive() && fly.getHealth() == fly.getMaxHealth(), "śmierć bezpośrednia");
+            var registries = helper.getLevel().registryAccess();
+            CompoundTag saved = MuchaServer.data(server).save(new CompoundTag(), registries);
+            helper.assertFalse(MuchaServer.Registered.load(saved, registries).waiting(), "zapisano odrodzenie");
+        } finally {
+            MuchaServer.setManual(false);
+        }
         helper.startSequence()
-            .thenIdle(5)
-            .thenExecute(fly::land)
-            .thenWaitUntil(() -> helper.assertTrue(fly.onGround() && fly.lastPerch() != null, "nie usiadła"))
+            .thenIdle(25)
             .thenExecute(() -> {
-                perch[0] = fly.position();
-                fly.hurt(fly.damageSources().generic(), 100.0F);
-                helper.assertTrue(MuchaServer.data(server).waiting(), "nie czeka na odrodzenie");
-                var registries = helper.getLevel().registryAccess();
-                CompoundTag saved = MuchaServer.data(server).save(new CompoundTag(), registries);
-                helper.assertTrue(MuchaServer.Registered.load(saved, registries).waiting(), "restart zgubiłby Muchę");
+                helper.assertTrue(fly.hurt(fly.damageSources().inFire(), 8.0F), "brak trafienia ogniem");
+                helper.assertTrue(fly.takeBump() != null && fly.takeBump() == null, "zły sygnał ognia");
+                helper.assertTrue(fly.getHealth() == fly.getMaxHealth(), "ogień obniżył HP");
             })
-            .thenExecuteFor(100, () -> helper.assertTrue(MuchaServer.body(server) == null, "za szybko"))
-            .thenWaitUntil(() -> helper.assertTrue(MuchaServer.body(server) != null, "nie odrodziła się"))
+            .thenIdle(205)
             .thenExecute(() -> {
-                FlyBody back = MuchaServer.body(server);
-                MuchaServer.setManual(false);
-                boolean near = back.position().distanceTo(perch[0]) < 2.0;
-                boolean one = !MuchaServer.data(server).waiting() && fly.isRemoved();
-                forget(helper, back);
-                helper.assertTrue(near && one && back != fly, "odrodziła się nie tak");
+                helper.assertTrue(MuchaServer.body(server) == fly && !MuchaServer.data(server).waiting(),
+                    "zastąpiono ciało lub zaplanowano odrodzenie");
+                forget(helper, fly);
             })
             .thenSucceed();
+    }
+
+    @GameTest(template = ROOM)
+    public static void wraca_znad_pustki(GameTestHelper helper) {
+        FlyBody fly = fly(helper, 5.5, 3.0, 5.5, true);
+        int bottom = fly.level().getMinBuildHeight();
+        fly.setPos(fly.getX(), bottom - 70.0, fly.getZ());
+        fly.onBelowWorld();
+        helper.assertTrue(fly.isAlive() && fly.getHealth() == fly.getMaxHealth(), "utrata życia w pustce");
+        helper.assertTrue(fly.getY() > bottom && fly.getDeltaMovement().equals(Vec3.ZERO), "nie wróciła nad mapę");
+        helper.assertTrue(fly.takeBump() != null && fly.takeBump() == null, "brak lub powtórzenie sygnału");
+        helper.succeed();
     }
 
     // ---- tryb neuronów -----------------------------------------------------
@@ -504,7 +524,8 @@ public final class FlyTests {
         helper.assertTrue(seen.get("food").getAsBoolean() && !vision.has("hurt"), "zły opis: " + vision);
         Vec3 behind = at(helper, 5.5, 1.0, 1.5);
         player.moveTo(behind.x, behind.y, behind.z);
-        fly.hurt(fly.damageSources().playerAttack(player), 1.0F);
+        fly.hurt(fly.damageSources().playerAttack(player), 100.0F);
+        helper.assertTrue(fly.isAlive() && fly.getHealth() == fly.getMaxHealth(), "cios gracza obniżył HP");
         double from = Senses.vision(fly, 4).get("hurt").getAsDouble();
         helper.assertTrue(Math.abs(from) > 170.0 && !Senses.vision(fly, 4).has("hurt"), "cios ma być od tyłu i raz");
         for (int x = 0; x < 11; x++) for (int y = 1; y < 8; y++) helper.setBlock(x, FLOOR + y, 3, Blocks.STONE);
@@ -761,7 +782,6 @@ public final class FlyTests {
                 }
                 case 10 -> {
                     if (!fly.speech().equals("polaczone")) yield false;
-                    fly.setHealth(fly.getMaxHealth());
                     yield fly.hurt(fly.damageSources().playerAttack(player[0]), 1.0F);
                 }
                 case 11 -> fly.speech().equals("koniec");

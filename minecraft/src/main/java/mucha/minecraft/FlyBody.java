@@ -79,7 +79,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private int nextPerchTick;
     private int speechTicks;
     private int nextTouchTick;
-    /** Gdzie ostatnio bezpiecznie siedziała: tam wraca po śmierci. */
+    /** Ostatnie bezpieczne miejsce na wypadek wypadnięcia poza świat. */
     @Nullable private Vec3 lastPerch;
     /** Skąd przyszło ostatnie uderzenie, dopóki mózg się o nim nie dowie. */
     @Nullable private Vec3 hurtFrom;
@@ -252,10 +252,20 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
         return entityData.get(SPEECH);
     }
 
+    /**
+     * Minecraft nadal rozstrzyga, czy cios trafił, i odlicza przerwę między ciosami.
+     * Zatrzymujemy dopiero zapis HP, zanim silne trafienie mogłoby wywołać śmierć.
+     * Obejmuje to też wczytanie starszego ciała z niepełnym zdrowiem.
+     */
+    @Override
+    public void setHealth(float value) {
+        super.setHealth(getMaxHealth());
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
-        if (hurt && !level().isClientSide) {
+        if (hurt && amount > 0.0F && !level().isClientSide) {
             Entity attacker = source.getEntity();
             hurtFrom = bumpFrom = attacker != null ? attacker.position() : position();
             if (isAlive()) MuchaServer.onTouch(this, "hit", attacker instanceof Player player ? player : null);
@@ -266,16 +276,24 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
 
     @Override
     public void die(DamageSource source) {
-        boolean first = !dead;
-        super.die(source);
-        if (first && dead && !level().isClientSide) {
-            MuchaServer.onTouch(this, "kill", source.getEntity() instanceof Player player ? player : null);
-            MuchaServer.onDeath(this);
-        }
+        // Także bezpośrednie die() nie tworzy drugiego ciała. Przywołanie nadal używa discard().
     }
 
-    @Nullable Vec3 lastPerch() {
-        return lastPerch;
+    @Override
+    protected void onBelowWorld() {
+        super.onBelowWorld();
+        if (level().isClientSide || !isAlive()) return;
+        // Po spadnięciu w pustkę ta sama Mucha wraca nad mapę, bez pętli obrażeń.
+        Vec3 safe = lastPerch;
+        if (safe == null || !level().isLoaded(BlockPos.containing(safe))) {
+            int y = level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                getBlockX(), getBlockZ());
+            safe = new Vec3(getX(), Math.max(y, level().getMinBuildHeight()) + 2.0, getZ());
+        }
+        stay();
+        setNoGravity(true);
+        setDeltaMovement(Vec3.ZERO);
+        setPos(safe.x, safe.y + 0.5, safe.z);
     }
 
     /** Podanie czegoś słodkiego albo głaskanie pustą ręką. Czy zje, wybiera mózg. */
