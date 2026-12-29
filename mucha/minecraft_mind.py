@@ -98,6 +98,7 @@ LOOK_SECONDS = 10       # na tyle jedna prośba włącza wzrok w modzie
 BLIND_SECONDS = 2.0     # tak długo bez obrazu mod uznajemy za starszy
 TASTE_SECONDS = 6.0     # tyle trwa próbowanie; ssawka rusza po ok. 2 s
 PET_SECONDS = 1.0
+HIT_LOOKS = 10           # tyle spojrzeń (ok. 2 s) po ciosie trafia do dziennika
 SWEET_PULL = 1.0        # o tyle mocniej ciągnie ją do słodkiego przy pełnym apetycie
 VOICE_SECONDS = 1.0     # tak długo słyszy czyjąś wiadomość
 
@@ -267,6 +268,8 @@ class MinecraftMind:
         self._flight: asyncio.Task | None = None
         self._vision: dict | None = None
         self._pending_hurt: tuple[float, float] | None = None
+        self._hit: dict | None = None  # cios, którego skutek jeszcze zapisujemy
+        self._alarm: tuple[float, float, bool] | None = None  # neurony ucieczki przy ostatnim spojrzeniu
         self._eyes = asyncio.Event()
         self._seen = -math.inf
         self._taste: dict | None = None
@@ -318,6 +321,7 @@ class MinecraftMind:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        self._write_hit()
         self._pending_hurt = self._vision = None
         self._eyes.clear()
 
@@ -577,6 +581,7 @@ class MinecraftMind:
             alarm=round(max(0.0, movement.levels["escape:left"],
                             movement.levels["escape:right"]) / ESCAPE_Z, 4),
         )
+        self._watch_hit(movement, vision)
         air = vision.get("air") is True
         if movement.escape:
             doing = "ucieka"
@@ -592,6 +597,42 @@ class MinecraftMind:
                 levels = {k: round(v, 2) for k, v in movement.levels.items()}
                 journal.record("fly", doing, stimuli=False, levels=levels,
                                appetite=round(movement.appetite, 2), sugar=round(self._energy, 2))
+
+    def _watch_hit(self, movement: Movement, vision: dict) -> None:
+        """Dziennik: neurony ucieczki tuż przed ciosem i po nim. Niczego nie zmienia."""
+        left, right = (round(movement.levels[f"escape:{side}"], 2) for side in ("left", "right"))
+        if vision.get("hurt") is not None:
+            self._write_hit()
+            before = self._alarm
+            self._hit = {
+                "hit_t": time.time(), "angle": round(float(vision["hurt"]), 1),
+                "before": None if before is None else before[:2],
+                "fleeing_before": before is not None and before[2],
+                # Inne powody ucieczki, które widziała w tej samej chwili.
+                "near": [
+                    [row.get("kind"), round(float(row["distance"]), 1), round(float(row["closing"]), 1)]
+                    for row in vision.get("objects") or []
+                ],
+                "after": [], "escape": 0.0, "escape_look": None,
+            }
+        if self._hit is not None:
+            self._hit["after"].append((left, right))
+            if movement.escape and self._hit["escape_look"] is None:
+                self._hit["escape"] = round(movement.escape, 2)
+                self._hit["escape_look"] = len(self._hit["after"])
+            if len(self._hit["after"]) >= HIT_LOOKS:
+                self._write_hit()
+        self._alarm = (left, right, bool(movement.escape))
+
+    def _write_hit(self) -> None:
+        hit, self._hit = self._hit, None
+        journal = self.client.decisions if hit is not None else None
+        if journal is not None:
+            if hit["escape_look"] is None:
+                chosen = "nie ucieka"
+            else:
+                chosen = "ucieka dalej" if hit["fleeing_before"] else "ucieka"
+            journal.record("hit", chosen, stimuli=False, threshold=ESCAPE_Z, **hit)
 
     async def _try_food(self, feed: bool) -> None:
         taste = self._taste

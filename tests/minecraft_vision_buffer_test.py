@@ -14,7 +14,7 @@ class VisionBufferTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         client = SimpleNamespace(
             cfg=SimpleNamespace(minecraft=SimpleNamespace(control="neurons")),
-            language=SimpleNamespace(minecraft_links=dict), paused=False,
+            language=SimpleNamespace(minecraft_links=dict), paused=False, decisions=None,
         )
         self.mind = mm.MinecraftMind(client)
         self.mind._circuits = SimpleNamespace(appetite=0.5)
@@ -33,6 +33,36 @@ class VisionBufferTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(inputs["loom"], mm.feel({"hurt": angle})["loom"])
                 await self.mind.receive(latest)
                 self.assertNotIn("touch", self.mind._stimuli(self.mind._take_vision()))
+
+    def look(self, left=0.0, right=0.0, escape=0.0, **vision):
+        levels = {"escape:left": left, "escape:right": right}
+        self.mind._watch_hit(SimpleNamespace(levels=levels, escape=escape), vision)
+
+    async def test_hit_in_journal(self):
+        rows = []
+        self.mind.client.decisions = SimpleNamespace(
+            record=lambda kind, chosen, **data: rows.append((kind, chosen, data)))
+        monster = dict(kind="monster", distance=3.0, closing=1.0)
+        self.look(1.0, 0.5)
+        self.look(4.0, 1.0, hurt=-90.0, objects=[monster])
+        self.look(7.0, 2.0, escape=1.0)
+        for _ in range(mm.HIT_LOOKS - 3):
+            self.look(2.0, 1.0)
+        self.assertEqual(rows, [], "za wcześnie")
+        self.look(2.0, 1.0)
+        (kind, chosen, data), = rows
+        self.assertEqual((kind, chosen, data["angle"]), ("hit", "ucieka", -90.0))
+        self.assertEqual((data["before"], data["after"][:2]), ((1.0, 0.5), [(4.0, 1.0), (7.0, 2.0)]))
+        self.assertEqual((data["escape_look"], data["near"]), (2, [["monster", 3.0, 1.0]]))
+        self.look(2.0, 1.0)
+        self.assertEqual(len(rows), 1, "zwykłe spojrzenie nie jest ciosem")
+        # Uciekała już przed ciosem, a kolejny cios zamyka poprzedni wpis.
+        self.look(6.0, 1.0, escape=1.0)
+        self.look(6.0, 1.0, escape=1.0, hurt=0.0)
+        self.look(1.0, 1.0, hurt=90.0)
+        self.assertEqual(rows[1][1], "ucieka dalej")
+        await self.mind.stop()
+        self.assertEqual((rows[2][1], len(rows)), ("nie ucieka", 3))
 
     async def test_last_hit_wins(self):
         for angle in (-90.0, 90.0, 0.0):
