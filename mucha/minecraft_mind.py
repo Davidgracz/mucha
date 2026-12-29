@@ -615,7 +615,11 @@ class MinecraftMind:
             journal = self.client.decisions
             if journal is not None:
                 levels = {k: round(v, 2) for k, v in movement.levels.items()}
+                # Najbliższy widoczny gracz, żeby dało się oddzielić "sama" od "przy kimś".
+                people = [float(row["distance"]) for row in vision.get("objects") or []
+                          if row.get("kind") == "player"]
                 journal.record("fly", doing, stimuli=False, levels=levels,
+                               player=round(min(people), 1) if people else None,
                                appetite=round(movement.appetite, 2), sugar=round(self._energy, 2))
 
     def _watch_hit(self, movement: Movement, vision: dict) -> None:

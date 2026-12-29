@@ -3,6 +3,8 @@
 python symulacja/minecraft/ruchliwosc.py real|shuf ZIARNO WARUNEK...
 Warunki: glodna, polowa, najedzona, glodna_bez_oa (oktopamina nie działa),
 najedzona_oa (OA-* pobudzone sztucznie); z dopiskiem +gracz obok stoi gracz.
+Dopisek @2.0 zmienia siłę pobudzenia (WAKE). ZIARNO 67:3 to sieć 67 z innym szumem
+po pomiarze spoczynku, czyli powtórka na tej samej sieci.
 Półtorej minuty swobodnego lotu na warunek, bez niczego słodkiego.
 """
 import sys
@@ -53,14 +55,18 @@ def life(body, state, player, seconds=90):
                 m_na_min=round(way / seconds * 60), ucieka=round(float(flees), 3))
 
 
-body = network(ARGS[0], int(ARGS[1]))
+number, _, again = ARGS[1].partition(":")
+body = network(ARGS[0], int(number))
+if again:
+    body.rng = np.random.default_rng([int(number), int(again)])
 for name in ARGS[2:]:
-    case, _, player = name.partition("+")
+    case, _, wake = name.partition("@")
+    case, _, player = case.partition("+")
     state = blood_sugar(ENERGY[case])
     if case == "najedzona_oa":
         state["wake"] = blood_sugar(0.0)["wake"]
-    circuits.WAKE = 0.0 if case == "glodna_bez_oa" else WAKE
+    circuits.WAKE = 0.0 if case == "glodna_bez_oa" else float(wake or WAKE)
     for _ in range(200):
         look(body, [], state)
-    print(json.dumps({"siec": ARGS[0], "nr": int(ARGS[1]), "warunek": name, **life(body, state, bool(player)),
+    print(json.dumps({"siec": ARGS[0], "nr": ARGS[1], "warunek": name, **life(body, state, bool(player)),
                       "apetyt": round(body.appetite, 2), "pobudzenie": round(body.arousal, 2)}, ensure_ascii=False), flush=True)

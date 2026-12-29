@@ -38,7 +38,7 @@ Kierunek dają oczy, nie nos. Różnica zapachu między lewą a prawą stroną n
 
 U głodnej muchy hormon głodu pobudza neurony oktopaminowe, a insulina je hamuje. Bez nich głód nie wzmaga ruchu ([Yang i in. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4413307), [Yu i in. 2016](https://elifesciences.org/articles/15693)). W danych są 43 takie neurony (`OA-*`).
 
-**Same połączenia nie wystarczają.** Pobudzenie `OA-*` bez niczego więcej wyglądało dobrze na ziarnach 11-14 (głodna siedziała 5% zamiast 19% czasu), ale na ziarnach 21-24 efekt zniknął (57% i 47%). Prawie nie łączą się one wprost z neuronami ruchu (9 połączeń). Oktopamina zmienia czułość innych neuronów, a tego mapa połączeń nie opisuje. Dlatego ze zmierzonej aktywności `OA-*` liczone jest pobudzenie. Dodaje się ono do odczytu neuronów startu i siły lotu, najwyżej 1,5 odchylenia (`WAKE`). Sam głód nie każe wstać: próg startu to 2.
+**Same połączenia nie wystarczają.** Pobudzenie `OA-*` bez niczego więcej wyglądało dobrze na ziarnach 11-14 (głodna siedziała 5% zamiast 19% czasu), ale na ziarnach 21-24 efekt zniknął (57% i 47%). Prawie nie łączą się one wprost z neuronami ruchu (9 połączeń). Oktopamina zmienia czułość innych neuronów, a tego mapa połączeń nie opisuje. Dlatego ze zmierzonej aktywności `OA-*` liczone jest pobudzenie. Dodaje się ono do odczytu neuronów startu i siły lotu, najwyżej 1,9 odchylenia (`WAKE`; wyniki w tabeli niżej są jeszcze z 1,5). Sam głód nie każe wstać: próg startu to 2.
 
 Skrypt: `ruchliwosc.py`, 90 s swobodnego lotu bez niczego słodkiego. Siłę 1,5 wybrano na ziarnach 31-34, ziarna 51-53 są nowe.
 
@@ -52,7 +52,16 @@ Skrypt: `ruchliwosc.py`, 90 s swobodnego lotu bez niczego słodkiego. Siłę 1,5
 
 - Obok stojącego gracza Mucha i tak prawie nie siada, więc różnica jest mała: 298 zamiast 270 m na minutę (ziarna 41-43). Płoszy się podobnie: 32% czasu głodna, 31% najedzona.
 - Do słodkiego trafia dalej: z tą zmianą zjadła 37 z 40 porcji (ziarna 41-45).
-- `glod.py` (ziarna 6-8) daje to samo co przedtem: głodna 36 z 36 razy do cukru i 18 z 18 zjada, najedzona 0 z 18.
+- **Siła 1,9 zamiast 1,5.** Po dłuższym pomiarze spoczynku efekt osłabł. Ziarna 67 i 71-73: głodna siedzi 14%, najedzona 27%, głodna bez oktopaminy 22%, najedzona z pobudzonymi `OA-*` 9%. Pojedyncze przebiegi mocno się różnią, więc bot (ziarno 67) był mierzony w powtórkach z innym szumem (`67:1` i dalej).
+
+| Siła, ziarno 67 | Powtórek | Głodna siedzi | Droga na minutę |
+|---|---|---|---|
+| 1,5 | 10 | 20% (5-41%) | 136 m |
+| **1,9** | 10 | **9%** (1-30%) | **165 m** |
+| 2,2 | 4 | 4% (1-8%) | 179 m |
+
+  Najedzona siedzi 44% przy 1,5 (4 powtórki) i 50% przy 1,9 (6 powtórek), w połowie głodna 25%. W każdej z 10 par głodna siedziała przy 1,9 mniej niż przy 1,5. Siły 2,2 nie ma w bocie: wystarczałby wtedy prawie sam szum, a wstać mają kazać neurony. Cukier bez gracza (ziarna 67, 91-93): 25 z 32 zjedzonych, przy 1,5 24 z 32. Z graczem 32 z 32, najedzona 0 z 32, tak samo jak przy 1,5. Przy graczu głodna ucieka 29% czasu zamiast 26%.
+- `glod.py` (ziarna 6-8, siła 1,5) daje to samo co przedtem: głodna 36 z 36 razy do cukru i 18 z 18 zjada, najedzona 0 z 18.
 - Sieć przetasowana (jedno ziarno) nie siada nigdy, a pobudzenie też przyspiesza jej lot. Ta część działa więc przez dodany hormon, nie dzięki układowi połączeń.
 - Długość siedzenia bardzo zależy od ziarna: najedzona siedziała od 8% do 63% czasu.
 

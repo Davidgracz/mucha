@@ -4,7 +4,9 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mucha import minecraft_mind as mm
@@ -63,6 +65,22 @@ class VisionBufferTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[1][1], "ucieka dalej")
         await self.mind.stop()
         self.assertEqual((rows[2][1], len(rows)), ("nie ucieka", 3))
+
+    async def test_flight_journal_tells_who_is_near(self):
+        rows = []
+        self.mind.client.decisions = SimpleNamespace(
+            record=lambda kind, chosen, **data: rows.append((kind, chosen, data)))
+        self.mind.client.minecraft = SimpleNamespace(send=AsyncMock())
+        self.mind._circuits.state = np.zeros(4, np.float32)
+        levels = {f"{key}:{side}": 0.0 for side in ("left", "right")
+                  for key in ("escape", "pursuit", "steer", "course", "power", "land", "feed")}
+        people = [dict(kind=kind, distance=distance, closing=0.0)
+                  for kind, distance in (("monster", 1.0), ("player", 9.04), ("player", 20.0))]
+        still = mm.FlyCircuits._decode(levels)
+        await self.mind._steer(still, dict(air=False, objects=people))
+        await self.mind._steer(still, dict(air=True, objects=[]))
+        self.assertEqual([(row[:2], row[2]["player"]) for row in rows],
+                         [(("fly", "siedzi"), 9.0), (("fly", "leci"), None)])
 
     async def test_last_hit_wins(self):
         for angle in (-90.0, 90.0, 0.0):

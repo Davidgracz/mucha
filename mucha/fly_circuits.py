@@ -71,7 +71,7 @@ COURSE_GAIN = 0.15
 
 # Hormony głodu: rozchodzą się powoli, więc apetyt nie skacze razem z szumem neuronów.
 HORMONE_SECONDS = 10.0
-WAKE = 1.5            # o ile odchyleń standardowych pełne pobudzenie zwiększa czułość ruchu
+WAKE = 1.9            # o ile odchyleń standardowych pełne pobudzenie zwiększa czułość ruchu
 LOOK = 0.2            # s między spojrzeniami
 # Różnica aktywności ISN i DILP. Głodna ma ok. 1.3, w połowie 0.2, najedzona -0.6.
 APPETITE_MIDDLE = 0.23
