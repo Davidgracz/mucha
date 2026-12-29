@@ -48,6 +48,12 @@ public final class FlyTests {
 
     private FlyTests() {}
 
+    @GameTest(template = ROOM)
+    public static void panel_muchy(GameTestHelper helper) {
+        PanelTest.verify();
+        helper.succeed();
+    }
+
     /** Gra stawia szablon o blok wyżej niż początek testu. Tutaj y = 0 to podłoga pokoju. */
     private static final int FLOOR = 1;
 

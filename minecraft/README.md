@@ -13,7 +13,7 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.5.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.6.0.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
@@ -53,6 +53,17 @@ W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i
 
 Lot liczy się na tych samych połączeniach i z tym samym wyuczeniem co mózg na Discordzie, ale jako osobna, szybsza aktywność. Inaczej Mucha na Discordzie szybciej by zapominała. Porównanie z siecią przetasowaną: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
 
+## Panel Muchy
+
+Operator (poziom 2) otwiera panel przez `/mucha panel`. Spacja przełącza jasność i ruch, Esc zamyka ekran. Gra toczy się dalej. Wymagany jest mod 0.6.0 na serwerze i u graczy. Pełne dane dostarcza bot z tej samej wersji kodu z `control = "neurons"`.
+
+- **Oczy** pokazują tę samą panoramę 24 × 9 pól, którą dostaje bot. Przód jest w środku, tył przy krawędziach. Pod obrazem widać kierunek i odległość do najbliższego widocznego gracza, słodyczy w dłoni i potwora. Dla ognia znamy tylko odległość.
+- **Ciało** podaje zdrowie, bieżącą czynność i czas od ostatniego trafienia. **Sygnał bólu** świeci przez sekundę po tym, jak bot przetworzy klatkę z trafieniem. To informacja o bodźcu w symulacji. Reakcję ruchową widać osobno.
+- **Apetyt** pochodzi z bieżącego odczytu sieci. Etykieta „Głodna” pojawia się od 65%, „Syta” do 30%. To wyłącznie progi wyświetlania. Pasek cukru pokazuje aktualny zapas energii.
+- **Aktywność sieci** to średnia wartość bezwzględna stanów neuronów w procentach skali. Wykres pokazuje ostatnie 67 próbek silniejszego z dwóch sygnałów ucieczki względem progu `ESCAPE_Z`. Wskazanie kończy się na 100%.
+
+Serwer wysyła dane co 4 ticki tylko obserwującym operatorom, bez nicków i identyfikatorów graczy. Po 2 sekundach bez świeżych danych wygasają odpowiednie odczyty. Kreska oznacza brak danych.
+
 ## Głos w grze
 
 Gdy na serwerze jest [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) 2.6 lub nowszy, Mucha mówi na głos to, co ma w dymku. Używa tego samego głosu co na Discordzie. Słychać ją z miejsca, w którym jest, do 32 bloków. Bez Simple Voice Chat zostaje sam dymek.
@@ -87,6 +98,7 @@ Od tej chwili jesteś dla niej jedną osobą w obu miejscach, a to, czego nauczy
 | Komenda | Działanie |
 |---|---|
 | `/mucha przywolaj` | stawia Muchę przy Tobie; poprzednie ciało znika |
+| `/mucha panel` | otwiera podgląd oczu, czynności i stanu sieci |
 | `/mucha status` | czy mózg jest połączony i gdzie jest ciało |
 | `/mucha recznie tak` / `nie` | próby bez mózgu: komendy niżej działają, a polecenia Muchy są pomijane |
 | `/mucha lec X Y Z`, `siadz`, `zostan` | ręczne polecenia, najdalej 48 bloków |
@@ -128,7 +140,7 @@ Kierunki zwiedzania są względem ciała (w przód, w lewo), a nie stron świata
 | `eat` z `player` | zjada jedną sztukę z ręki gracza |
 | `emote` z `mood` | `happy`, `angry` albo `refuse` |
 | `look` z `seconds` | mod ma przez tyle sekund przysyłać `vision` |
-| `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff` | odczyt neuronów ruchu, ważny przez sekundę |
+| `steer` z `turn`, `speed`, `lift`, `escape`, `land`, `takeoff` oraz `appetite`, `sugar`, `activity`, `alarm`, `hit_signal` | sterowanie ważne przez sekundę i dane do panelu |
 | `link_code` z `player`, `code`; `linked` z `player`, `name` | wiadomość tylko dla tego gracza |
 | `say` z `text` | czat i dymek nad głową; bot go teraz nie używa |
 | `bubble` z `text` | sam dymek: odpowiedzi w grze i to, co Mucha mówi na kanale głosowym Discorda |
@@ -146,7 +158,7 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 24 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 25 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka i je. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 

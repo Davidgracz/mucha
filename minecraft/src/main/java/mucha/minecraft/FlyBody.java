@@ -69,6 +69,7 @@ public class FlyBody extends PathfinderMob implements FlyingAnimal {
     private Order order = Order.LAND;
     @Nullable private Vec3 target;
     @Nullable private BlockPos perch;
+    final FlyReport report = new FlyReport();
     private boolean awake;
     private boolean supervised = true;
     private int failedPaths;

@@ -33,6 +33,7 @@ public final class Mucha {
 
     public Mucha(IEventBus modBus, ModContainer container) {
         ENTITIES.register(modBus);
+        modBus.addListener(FlyPanel::register);
         modBus.addListener((EntityAttributeCreationEvent event) -> event.put(FLY.get(), FlyBody.attributes().build()));
         // COMMON, a nie SERVER: ustawienia SERVER są wysyłane do graczy, a tu jest token.
         container.registerConfig(ModConfig.Type.COMMON, MuchaConfig.SPEC);

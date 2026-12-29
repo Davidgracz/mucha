@@ -26,6 +26,10 @@ final class MuchaCommand {
     static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("mucha")
             .then(Commands.literal("polacz").executes(MuchaCommand::link))
+            .then(admin("panel").executes(context -> {
+                FlyPanel.open(context.getSource().getPlayerOrException());
+                return 1;
+            }))
             .then(admin("status").executes(MuchaCommand::status))
             .then(admin("przywolaj").executes(context -> {
                 CommandSourceStack source = context.getSource();

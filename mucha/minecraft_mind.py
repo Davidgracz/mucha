@@ -42,7 +42,7 @@ from types import SimpleNamespace
 from typing import Callable
 
 from . import minecraft_voice
-from .fly_circuits import FlyCircuits, Movement
+from .fly_circuits import ESCAPE_Z, FlyCircuits, Movement
 from .fly_eyes import Image
 from .minecraft_senses import STRONGEST, blood_sugar, feel, see, smell_and_hear
 
@@ -570,6 +570,12 @@ class MinecraftMind:
             "steer", turn=round(movement.turn, 3), speed=round(movement.speed, 3),
             lift=round(movement.lift, 3), escape=round(movement.escape, 3),
             land=movement.land, takeoff=movement.takeoff,
+            # Panel tylko odczytuje bieżącą decyzję. Ponowny odczyt cukru zmieniłby stan.
+            appetite=round(movement.appetite, 4), sugar=round(self._energy, 4),
+            hit_signal=vision.get("hurt") is not None,
+            activity=round(float(abs(self._circuits.state).mean()), 4),
+            alarm=round(max(0.0, movement.levels["escape:left"],
+                            movement.levels["escape:right"]) / ESCAPE_Z, 4),
         )
         air = vision.get("air") is True
         if movement.escape:

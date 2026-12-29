@@ -75,12 +75,14 @@ final class MuchaServer {
     }
 
     static void onStopping(ServerStoppingEvent event) {
+        FlyPanel.reset();
         if (bridge != null) bridge.stop();
         bridge = null;
     }
 
     static void onTick(ServerTickEvent.Post event) {
         respawn(event.getServer());
+        FlyPanel.tick(event.getServer());
         if (bridge == null) return;
         FlyBody fly = null;
         for (JsonObject message = bridge.poll(); message != null; message = bridge.poll()) {
@@ -93,7 +95,11 @@ final class MuchaServer {
         boolean sense = System.nanoTime() - lastSenses >= SENSES_NANOS;
         if (!see && !sense) return;
         if (fly == null) fly = body(event.getServer());
-        if (see && fly != null && !fly.level().players().isEmpty()) bridge.send(Senses.vision(fly, VISION_TICKS));
+        if (see && fly != null && !fly.level().players().isEmpty()) {
+            JsonObject vision = Senses.vision(fly, VISION_TICKS);
+            fly.report.observe(vision);
+            bridge.send(vision);
+        }
         if (!sense) return;
         // Bez graczy w tym świecie nie ma na co patrzeć i mózg nie traci na to czasu.
         if (fly != null && !fly.level().players().isEmpty()) look(fly);
@@ -105,6 +111,7 @@ final class MuchaServer {
     }
 
     static void onHurt(FlyBody fly) {
+        fly.report.hit();
         if (manual || !connected() || !fly.isAlive() || System.nanoTime() - lastSenses < HURT_NANOS) return;
         if (body(((ServerLevel) fly.level()).getServer()) == fly) look(fly);
     }
@@ -236,9 +243,12 @@ final class MuchaServer {
                 return emote(fly, text(message, "mood"));
             }
             case "look" -> lookUntil = System.nanoTime() + (long) (Math.clamp(number(message, "seconds"), 0.0, 60.0) * 1e9);
-            case "steer" -> fly.steer(new FlyBody.Steering(
-                unit(message, "turn"), unit(message, "speed"), unit(message, "lift"), unit(message, "escape"),
-                flag(message, "land"), flag(message, "takeoff")));
+            case "steer" -> {
+                fly.report.brain(message);
+                fly.steer(new FlyBody.Steering(
+                    unit(message, "turn"), unit(message, "speed"), unit(message, "lift"), unit(message, "escape"),
+                    flag(message, "land"), flag(message, "takeoff")));
+            }
             case "land" -> fly.land();
             case "stay" -> fly.stay();
             default -> {
@@ -267,6 +277,7 @@ final class MuchaServer {
             boolean honey = item.is(Items.HONEY_BOTTLE);
             if (honey) player.setItemInHand(hand, ItemUtils.createFilledResult(item, player, Items.GLASS_BOTTLE.getDefaultInstance()));
             else item.consume(1, player);
+            fly.report.meal();
             fly.heal(2.0F);
             fly.playSound(SoundEvents.GENERIC_EAT, 0.4F, 1.8F);
             onTouch(fly, "fed", player);

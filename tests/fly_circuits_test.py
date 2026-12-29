@@ -202,7 +202,18 @@ async def mind_uses_neurons(brain, body):
             break
     assert ("eat", {"player": ALA}) in sent and mind._taste is None
     steer = next(data for kind, data in sent if kind == "steer")
-    assert set(steer) == {"turn", "speed", "lift", "escape", "land", "takeoff"}
+    assert set(steer) == {"turn", "speed", "lift", "escape", "land", "takeoff",
+                          "appetite", "sugar", "hit_signal", "alarm", "activity"}
+    assert steer["hit_signal"] is False
+    assert 0 <= steer["appetite"] <= 1 and 0 <= steer["sugar"] <= 1
+    assert steer["alarm"] >= 0 and 0 <= steer["activity"] <= 1
+    before = mind._energy, mind._burned
+    movement = body.tick({})
+    await mind._steer(movement, {**vision, "hurt": 0.0})
+    assert sent[-1][1]["hit_signal"] is True
+    assert sent[-1][1]["activity"] == round(float(np.abs(body.state).mean()), 4)
+    assert sent[-1][1]["appetite"] == round(movement.appetite, 4)
+    assert (mind._energy, mind._burned) == before
     assert mind._recent_act()[1] is not None
 
     # Pętla lotu działa sama i kończy się razem z botem.

@@ -1,5 +1,18 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Panel Muchy, 29.12.2026
+
+Próba lokalna na 139 255 neuronach. Dla każdego z dwóch ziaren i obu układów połączeń po 25 klatkach rozgrzewki wykonano 50 odczytów, przy stałym cukrze 0,47. Co 10 klatek trafienie (kolejno −90°, 90°, 0°, 180°, 90°) poprzedzało zwykłą klatkę w tym samym cyklu odczytu.
+
+| Ziarno | Klatki z komendą ucieczki, oryginał | Po przetasowaniu |
+|---|---:|---:|
+| 2912267 | 28/50 | 0/50 |
+| 2912268 | 9/50 | 0/50 |
+
+Jedna reakcja może trwać kilka klatek. Tabela liczy klatki z niezerowym `escape`. W 200/200 odczytów `hit_signal` odpowiadał obecności trafienia, apetyt i ucieczka zgadzały się z odczytem sterowania po zaokrągleniu, a stan sieci był identyczny przed i po wysłaniu danych.
+
+Kod moda i testów skompilowano na Javie 21 z NeoForge 21.1.268. Bezpośrednio w JVM przeszedł `PanelTest.verify()` (m.in. najbliższe obiekty, pominięcie identyfikatorów, czas sygnału i wygasanie odczytów). Pozostają próby w grze, w tym otwarcie i zamknięcie panelu przez sieć, oraz pełny zestaw GameTest.
+
 ## Odbiór trafień, 29.12.2026
 
 Gdy przed odczytem ruchu przychodziła klatka z `hurt`, a po niej zwykła, bot gubił trafienie. W teście pętli z zastępczym odczytem ruchu sygnał dotarł raz w 0 z 80 prób przed zmianą i w 80 z 80 po zmianie. Test `tests/minecraft_vision_buffer_test.py` sprawdza też kąt 0°, kolejne trafienia, wygaśnięcie sygnału, pauzę i zatrzymanie.
