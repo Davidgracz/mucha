@@ -17,7 +17,7 @@ W wersji 0.6.0 po utracie 4 HP ciało mogło umrzeć, zanim przekazało do sieci
 
 Liczba klatek z ucieczką nie określa liczby osobnych reakcji. Próba sieci zaczyna się od wiadomości `vision`, więc nie sprawdza działania samego serwera gry.
 
-Kod moda i 26 testów gry skompilowano na Javie 21 z NeoForge 21.1.268. Przeszły `PanelTest.verify()` oraz próby geometrii, obrazu, ruchu, głodu, wyłączonej sieci i sterowania przez neurony w Pythonie. Do wykonania pozostaje pełny GameTest w grze, w tym ponowne trafienie po przerwie, ogień, powrót z pustki i zachowanie ciała po 230 tickach.
+Kod moda i 26 testów gry skompilowano na Javie 21 z NeoForge 21.1.268. Przeszły `PanelTest.verify()` oraz próby geometrii, obrazu, ruchu, głodu, wyłączonej sieci i sterowania przez neurony w Pythonie. Pełny GameTest w uruchomionej grze przeszedł tego samego dnia w obu trybach, 26 z 26 testów. Obejmuje ponowne trafienie po przerwie, ogień, powrót z pustki i zachowanie ciała po 230 tickach.
 
 ## Panel Muchy, 29.12.2026
 
@@ -30,7 +30,7 @@ Próba lokalna na 139 255 neuronach. Dla każdego z dwóch ziaren i obu układó
 
 Jedna reakcja może trwać kilka klatek. Tabela liczy klatki z niezerowym `escape`. W 200/200 odczytów `hit_signal` odpowiadał obecności trafienia, apetyt i ucieczka zgadzały się z odczytem sterowania po zaokrągleniu, a stan sieci był identyczny przed i po wysłaniu danych.
 
-Kod moda i testów skompilowano na Javie 21 z NeoForge 21.1.268. Bezpośrednio w JVM przeszedł `PanelTest.verify()` (m.in. najbliższe obiekty, pominięcie identyfikatorów, czas sygnału i wygasanie odczytów). Pozostają próby w grze, w tym otwarcie i zamknięcie panelu przez sieć, oraz pełny zestaw GameTest.
+Kod moda i testów skompilowano na Javie 21 z NeoForge 21.1.268. Bezpośrednio w JVM przeszedł `PanelTest.verify()` (m.in. najbliższe obiekty, pominięcie identyfikatorów, czas sygnału i wygasanie odczytów). Pełny GameTest przeszedł. W `gradlew runZdjecia` panel otworzył się i odświeżał przez prawdziwe pakiety, pokazał obraz z oczu, ruch i trafienie, a bez danych komunikat „Brak łącza”. Wartości neuronów były tam przykładowe, bo próba działa bez bota.
 
 ## Odbiór trafień, 29.12.2026
 

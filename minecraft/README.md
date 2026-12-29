@@ -164,4 +164,4 @@ Uruchamia serwer testowy z 26 testami w grze i łączy go z całą Muchą, bez D
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 
-`gradlew runZdjecia` otwiera grę na pół minuty i zapisuje zdjęcia muchy w `run/zdjecia/screenshots`. Tekstury i pokój testowy tworzą skrypty z `narzedzia/`.
+`gradlew runZdjecia` otwiera grę na pół minuty i zapisuje zdjęcia muchy i jej panelu w `run/zdjecia/screenshots`. Tekstury i pokój testowy tworzą skrypty z `narzedzia/`.

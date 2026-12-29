@@ -25,8 +25,9 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 /** Zdjęcia muchy bez udziału człowieka: gradlew runZdjecia. Wynik: run/zdjecia/screenshots. */
 @EventBusSubscriber(modid = Mucha.ID, value = Dist.CLIENT)
 final class Photos {
-    private static final String[] SCENES = {"lata", "siedzi", "spi", "mowi"};
+    private static final String[] SCENES = {"lata", "siedzi", "spi", "mowi", "panel", "panel_ruch", "panel_bez_lacza"};
     private static final int WAIT_TICKS = 60;
+    private static final int PANEL_TICKS = 20; // panel czyści dane po 45 tickach
 
     private static boolean creating;
     private static int scene = -1;
@@ -44,7 +45,7 @@ final class Photos {
             createWorld(game);
             return;
         }
-        if (game.player == null || game.level == null || game.screen != null || ++timer < WAIT_TICKS) return;
+        if (game.player == null || game.level == null || (game.screen != null && !(scene >= 0 && SCENES[scene].startsWith("panel"))) || ++timer < (scene >= 0 && SCENES[scene].startsWith("panel") ? PANEL_TICKS : WAIT_TICKS)) return;
         timer = 0;
         if (scene >= 0) {
             Screenshot.grab(game.gameDirectory, SCENES[scene] + ".png", game.getMainRenderTarget(),
@@ -55,10 +56,39 @@ final class Photos {
             return;
         }
         String name = SCENES[scene];
+        if (name.equals("panel_ruch")) { // ten sam ekran po naciśnięciu spacji
+            game.screen.keyPressed(32, 0, 0);
+        }
+        if (name.equals("panel_bez_lacza")) game.setScreen(null);
         game.options.hideGui = !name.equals("mowi"); // bez interfejsu nie widać też dymka
         game.options.fov().set(name.equals("mowi") ? 50 : 30);
         MinecraftServer server = game.getSingleplayerServer();
-        server.execute(() -> pose(server, name));
+        server.execute(() -> {
+            if (name.startsWith("panel")) panel(server, name.equals("panel_bez_lacza"));
+            else pose(server, name);
+        });
+    }
+
+    /** Panel przez prawdziwe pakiety. Bez bota odczyt neuronów jest przykładowy, a obraz z oczu prawdziwy. */
+    private static void panel(MinecraftServer server, boolean offline) {
+        ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+        if (offline) {
+            FlyPanel.open(player);
+            return;
+        }
+        FlyBody fly = MuchaServer.body(server);
+        if (fly == null) fly = MuchaServer.summon(player.serverLevel(), player.position().add(2.0, 1.5, 3.0));
+        fly.hurt(fly.damageSources().generic(), 1.0F);
+        Senses.vision(fly, 4);
+        fly.setYRot(fly.getYRot() + 10.0F);
+        fly.report.observe(Senses.vision(fly, 4));
+        fly.report.brain(com.google.gson.JsonParser.parseString(
+            "{\"appetite\":0.83,\"sugar\":0.24,\"activity\":0.07,\"alarm\":0.6,\"hit_signal\":true}").getAsJsonObject());
+        com.google.gson.JsonObject data = fly.report.sample(true, true, false, false);
+        data.addProperty("hp", Math.round(fly.getHealth() * 10));
+        data.addProperty("max", Math.round(fly.getMaxHealth() * 10));
+        data.addProperty("mode", "Neurony");
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new FlyPanel.Frame(true, data.toString()));
     }
 
     static void createWorld(Minecraft game) {
