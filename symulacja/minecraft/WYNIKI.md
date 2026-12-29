@@ -1,5 +1,21 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Odbiór trafień, 29.12.2026
+
+Gdy przed odczytem ruchu przychodziła klatka z `hurt`, a po niej zwykła, bot gubił trafienie. W teście pętli z zastępczym odczytem ruchu sygnał dotarł raz w 0 z 80 prób przed zmianą i w 80 z 80 po zmianie. Test `tests/minecraft_vision_buffer_test.py` sprawdza też kąt 0°, kolejne trafienia, wygaśnięcie sygnału, pauzę i zatrzymanie.
+
+W osobnej próbie na pełnym konektomie (139 255 neuronów, bez zapisanej pamięci) po każdej klatce z trafieniem dochodziła przed odczytem klatka bez trafienia. Obraz był nieruchomy, poziom cukru wynosił 0,5. Dla każdej sieci użyto trzech ziaren (2912261–2912263), po dwie serie. W każdej serii odtwarzano ten sam stan i szum dla każdego kierunku i dla próby bez ciosu. Liczyła się co najmniej jedna komenda ucieczki w ciągu sześciu odczytów ruchu.
+
+| Kierunek | Oryginalne połączenia | Przetasowane połączenia |
+|---|---:|---:|
+| Z lewej (−90°) | 2/6 | 0/6 |
+| Z prawej (+90°) | 5/6 | 0/6 |
+| Z przodu (0°) | 0/6 | 0/6 |
+| Z tyłu (180°) | 5/6 | 0/6 |
+| Bez trafienia | 0/6 | 0/6 |
+
+W tym teście sieć wybrała ucieczkę po 12 z 24 trafień. Na dwóch pierwszych ziarnach wyniki i kierunki były takie same jak przy podaniu trafienia bezpośrednio do modelu. Sposób kodowania bodźca, czas jego ważności i próg ucieczki są założeniami modelu. Próby nie mierzą częstości utraty klatek na serwerze ani odczuwania bólu.
+
 ## Głód i sytość, 29.12.2026
 
 Skrypt: `glod.py`. Dwóch graczy stoi po dwóch stronach, jeden trzyma cukier. Progi dobrano na szumach nr 0-2, a wyniki niżej pochodzą z nowych, nr 3-5: 36 lotów i 18 prób jedzenia na warunek.

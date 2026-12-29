@@ -266,6 +266,7 @@ class MinecraftMind:
         self._circuits: FlyCircuits | None = None
         self._flight: asyncio.Task | None = None
         self._vision: dict | None = None
+        self._pending_hurt: tuple[float, float] | None = None
         self._eyes = asyncio.Event()
         self._seen = -math.inf
         self._taste: dict | None = None
@@ -288,6 +289,12 @@ class MinecraftMind:
             self._heard = data.get("voice") is True
         elif data["type"] == "vision":
             self._vision, self._seen = data, time.monotonic()
+            # Klatki można zastępować. Kierunek ostatniego ciosu czeka na odczyt.
+            if self._neurons:
+                if self.client.paused:
+                    self._pending_hurt = None
+                elif data.get("hurt") is not None:
+                    self._pending_hurt = (self._seen, data["hurt"])
             self._eyes.set()
             return
         elif data["type"] == "chat":
@@ -311,6 +318,8 @@ class MinecraftMind:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        self._pending_hurt = self._vision = None
+        self._eyes.clear()
 
     async def _run(self) -> None:
         # Liczone z góry w tle, żeby pierwsza decyzja nie zatrzymała Discorda.
@@ -461,6 +470,18 @@ class MinecraftMind:
         """Czy ruchem rządzą teraz neurony. Starszy mod nie przysyła obrazu."""
         return self._circuits is not None and time.monotonic() - self._seen < BLIND_SECONDS
 
+    def _take_vision(self) -> dict | None:
+        vision, self._vision = self._vision, None
+        hurt, self._pending_hurt = self._pending_hurt, None
+        if vision is None or self.client.paused:
+            return None
+        if hurt is not None and time.monotonic() - hurt[0] < BLIND_SECONDS:
+            return {**vision, "hurt": hurt[1]}
+        if "hurt" in vision:
+            vision = vision.copy()
+            del vision["hurt"]
+        return vision
+
     async def _fly(self) -> None:
         def prepare() -> FlyCircuits:
             circuits = FlyCircuits(self.client.brain)
@@ -476,8 +497,8 @@ class MinecraftMind:
         while True:
             await self._eyes.wait()
             self._eyes.clear()
-            vision, self._vision = self._vision, None
-            if vision is None or self.client.paused:
+            vision = self._take_vision()
+            if vision is None:
                 continue
             try:
                 # Osobny wątek i osobna aktywność: Discord na to nie czeka.

@@ -45,6 +45,8 @@ W tym trybie Mucha płoszy się, gdy ktoś do niej biegnie. Skradaj się albo st
 
 W zwykłej scenie reaguje ok. 22% ze 139 tys. neuronów; przed dodaniem obrazu i pozostałych zmysłów było to 0,8%.
 
+**Trafienia.** W trybie `neurons` pole `vision.hurt` podaje kierunek uderzenia w stopniach. Gdy przed kolejnym obliczeniem ruchu przyjdzie kilka klatek, bot bierze najnowszy obraz i raz przekazuje kierunek ostatniego trafienia. Po 2 sekundach sygnał wygasa. Kod zamienia trafienie na bodźce dotyku i zbliżania się obiektu. O ucieczce decyduje aktywność sieci odczytana według dotychczasowego progu. Test odbioru klatek można uruchomić przez `python tests/minecraft_vision_buffer_test.py`.
+
 **Głód.** Kod podaje tylko poziom cukru we krwi: spada z czasem, w locie dwa razy szybciej (pełny brzuch starcza na 4 minuty lotu), a posiłek podnosi go o połowę. O tym, czy słodkie ją ciągnie i smakuje, decyduje aktywność neuronów głodu i sytości. Konektom nie zawiera hormonów, więc ich działanie to uproszczenie modelu. Co jest z danych, a co z modelu: [WYNIKI.md](../symulacja/minecraft/WYNIKI.md).
 
 **Co dalej robi kod:** mierzy odległości i kąty, sam wskazuje sieci obiekty i to, co szybko nadlatuje (z samego obrazu ta sieć ich nie rozpoznaje), ustala progi, omija ściany, szuka miejsca do siadania, trzyma wysokość i zawraca ją, gdy odleci za daleko od graczy. Pamięć osoby zmienia czułość oczu, a głód czułość na cukier. Mowa i rozpoznawanie osób są umowne, bo mucha nie ma do tego neuronów.
