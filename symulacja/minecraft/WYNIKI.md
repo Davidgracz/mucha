@@ -1,5 +1,21 @@
 # Tryb neuronów: prawdziwy connectome kontra przetasowany
 
+## Jeden cios na serwerze i ten sam w symulacji, 29.12.2026
+
+**Na serwerze** gracz uderzył ją spokojnie lecącą, pod kątem 149° (z prawej, z tyłu). Prawe neurony ucieczki wzrosły z -0,83 do 2,66, lewe się prawie nie zmieniły. Próg to 5, więc nie uciekła. To jeden cios.
+
+**W symulacji** (`cios.py`) powtórzono taki cios dla 3 ziaren po 8 razy. Liczba ucieczek z 24, wszystkie we właściwą stronę:
+
+| Kąt ciosu | Sam cios | Z obrazem świata | Pełna scena z graczem |
+|---|---|---|---|
+| 90° | 16 | 13 | 16 |
+| 149° | 11 | 15 | 8 |
+| 180° | 23 | 24 | 24 |
+
+W pełnej scenie sieć przetasowana (jedno ziarno) nie uciekła ani razu na 24 próby.
+
+Wynik zależy bardziej od ziarna niż od sceny: w pełnej scenie przy 149° jedno ziarno uciekało 8 razy na 8, a dwa ani razu. Prawdopodobnie dlatego, że zwykły poziom neuronów ruchu mierzy się na nowo przy każdym starcie, a próg jest podany w jego odchyleniach. To cecha modelu, nie konektomu. Cios z tyłu pobudza oba oczy naraz i dlatego płoszy najpewniej.
+
 ## Nieśmiertelność i odbiór trafień, 29.12.2026
 
 W wersji 0.6.0 po utracie 4 HP ciało mogło umrzeć, zanim przekazało do sieci kierunek ciosu. W 0.6.1 gra nadal ocenia trafienie przez `super.hurt`, a ciało przy zapisie zdrowia zachowuje maksimum. Kod bota, progi i połączenia sieci pozostały bez zmian.
