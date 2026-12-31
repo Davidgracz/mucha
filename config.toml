@@ -249,6 +249,11 @@ service_unit = "mucha.service"
 enabled = false
 port = 8766
 token_env = "MUCHA_MINECRAFT_TOKEN"
+# Drugi, szyfrowany port widoczny z sieci, dla serwera gry na innej maszynie.
+# 0 = wyłączony. Certyfikat tworzy tools/most_certyfikat.py (README, „Most do Minecrafta").
+public_port = 0
+certificate_file = "state/most-certyfikat.pem"
+key_file = "state/most-klucz.pem"
 # "options": co 3 s sieć wybiera jedną z możliwości podanych przez kod.
 # "neurons": gra pobudza prawdziwe neurony zmysłów, a ruch wynika z neuronów
 # ruchu, 5 razy na sekundę (mucha/fly_circuits.py). Wymaga moda 0.3.0.

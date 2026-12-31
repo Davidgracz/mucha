@@ -2,6 +2,7 @@
 .env
 __pycache__/
 *.pyc
+state/*.pem
 state/*.npz
 state/*.sqlite3
 state/*.sqlite3-*

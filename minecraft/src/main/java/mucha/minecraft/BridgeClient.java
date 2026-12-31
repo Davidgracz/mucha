@@ -4,12 +4,15 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
+import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -20,13 +23,17 @@ import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
 
 /**
- * Połączenie z mostem Muchy (mucha/minecraft_bridge.py), zawsze na 127.0.0.1.
+ * Połączenie z mostem Muchy (mucha/minecraft_bridge.py). Na tej samej maszynie zwykłe, na innej
+ * tylko szyfrowane i tylko z Muchą o podanym odcisku certyfikatu ({@link PinnedCertificate}).
  *
  * <p>Działa we własnych wątkach i sam ponawia połączenie. Serwer gry tylko sprawdza
  * {@link #connected()} i odbiera gotowe wiadomości, więc nigdy na nic nie czeka.
  */
 final class BridgeClient {
     static final int PROTOCOL = 1;
+    static final String LOCAL = "127.0.0.1";
+
+    private static final Set<String> SAME_MACHINE = Set.of(LOCAL, "localhost", "::1");
 
     private static final int CLOSE_BAD_PROTOCOL = 4001;
     private static final int CLOSE_REPLACED = 4002;
@@ -43,7 +50,7 @@ final class BridgeClient {
     private final URI uri;
     private final String token;
     private final String modVersion;
-    private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+    private final HttpClient http;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "mucha-most");
         thread.setDaemon(true);
@@ -58,8 +65,21 @@ final class BridgeClient {
     private boolean stopped;
     private String lastProblem = "";
 
-    BridgeClient(int port, String token, String modVersion) {
-        this.uri = URI.create("ws://127.0.0.1:" + port + "/minecraft");
+    /** @throws IllegalArgumentException gdy ustawienia są błędne albo token poszedłby w sieć bez szyfrowania */
+    BridgeClient(String address, int port, String certificate, String token, String modVersion) {
+        boolean encrypted = !certificate.isEmpty();
+        if (!encrypted && !SAME_MACHINE.contains(address)) {
+            throw new IllegalArgumentException("Mucha jest na innej maszynie (" + address + "), więc potrzebny jest odcisk jej certyfikatu");
+        }
+        try {
+            this.uri = new URI(encrypted ? "wss" : "ws", null, address, port, "/minecraft", null, null).parseServerAuthority();
+        } catch (URISyntaxException error) {
+            throw new IllegalArgumentException("Zły adres Muchy: " + address);
+        }
+        if (uri.getHost() == null) throw new IllegalArgumentException("Zły adres Muchy: " + address);
+        HttpClient.Builder builder = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1);
+        if (encrypted) builder.sslContext(new PinnedCertificate(certificate).context());
+        this.http = builder.build();
         this.token = token;
         this.modVersion = modVersion;
     }
@@ -81,6 +101,11 @@ final class BridgeClient {
     /** Prawda dopiero po przywitaniu, czyli gdy mózg naprawdę odpowiada. */
     boolean connected() {
         return connected;
+    }
+
+    /** Dlaczego nie ma połączenia; puste, gdy jest albo jeszcze nie próbowano. */
+    synchronized String problem() {
+        return lastProblem;
     }
 
     /** Następna wiadomość od Muchy albo null. */
@@ -125,9 +150,18 @@ final class BridgeClient {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
         if (cause instanceof WebSocketHandshakeException refused && refused.getResponse().statusCode() == 401) {
             lost(source, "Mucha odrzuciła token, sprawdź " + MuchaConfig.TOKEN_ENV, true);
+        } else if (wrongCertificate(cause)) {
+            lost(source, "Pod adresem " + uri + " jest inny certyfikat niż w ustawieniach, tokena nie wysłano", true);
         } else {
             lost(source, "Mucha nie odpowiada na " + uri, false);
         }
+    }
+
+    private static boolean wrongCertificate(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof CertificateException) return true;
+        }
+        return false;
     }
 
     private synchronized void lost(Session source, String problem, boolean refused) {

@@ -1,11 +1,12 @@
-"""Most do moda Minecraft: lokalny WebSocket między serwerem gry a Muchą.
+"""Most do moda Minecraft: WebSocket między serwerem gry a Muchą.
 
 Most tylko przenosi wiadomości. Nie dotyka mózgu i niczego nie wybiera: co
 zrobić z bodźcem, decyduje kod, który go odbiera (on_message).
 
-Nasłuchuje wyłącznie na 127.0.0.1 i wymaga tokena w nagłówku, więc nie połączy
-się z nim ani internet, ani strona otwarta w przeglądarce. Błąd mostu nigdy nie
-zatrzymuje bota.
+Nasłuchuje na 127.0.0.1 i wymaga tokena w nagłówku, więc nie połączy się z nim
+ani internet, ani strona otwarta w przeglądarce. Gdy gra stoi na innej maszynie,
+public_port otwiera drugi port, widoczny z sieci: ten sam token, ale tylko przez
+TLS 1.3, a mod sprawdza odcisk certyfikatu. Błąd mostu nigdy nie zatrzymuje bota.
 
 Protokół (JSON, pole "type" w każdej wiadomości):
   mod -> Mucha   {"type": "hello", "protocol": 1, "mod": "0.1.0"}   pierwsza
@@ -17,10 +18,14 @@ Protokół (JSON, pole "type" w każdej wiadomości):
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
 import os
+import ssl
+import time
+from pathlib import Path
 from typing import Awaitable, Callable
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -36,6 +41,8 @@ HELLO_TIMEOUT = 5.0
 SEND_TIMEOUT = 2.0
 CLOSE_TIMEOUT = 2.0
 HEARTBEAT = 15.0
+# Port widoczny z sieci będą zaczepiać obcy: ostrzeżenie najwyżej raz na tyle sekund.
+REFUSAL_LOG_SECONDS = 60.0
 
 # Kody zamknięcia, po których mod wie, że ponawianie nic nie da bez poprawki.
 CLOSE_BAD_PROTOCOL = 4001
@@ -44,19 +51,33 @@ CLOSE_REPLACED = 4002
 MessageHandler = Callable[[dict], Awaitable[None]]
 
 
+def fingerprint(certificate_file: str | Path) -> str:
+    """Odcisk SHA-256 certyfikatu, ten sam, który wpisuje się w ustawieniach moda."""
+    pem = Path(certificate_file).read_text(encoding="ascii")
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+
+
 class MinecraftBridge:
     def __init__(
         self,
         port: int = 8766,
         token_env: str = "MUCHA_MINECRAFT_TOKEN",
         on_message: MessageHandler | None = None,
+        public_port: int = 0,
+        certificate_file: str = "",
+        key_file: str = "",
     ):
         self.port = int(port)
+        self.public_port = int(public_port)
+        self.certificate_file = str(certificate_file)
+        self.key_file = str(key_file)
         self.token_env = str(token_env)
         self.on_message = on_message
         self._token = b""
         self._runner: web.AppRunner | None = None
         self._socket: web.WebSocketResponse | None = None
+        self._refused = 0
+        self._refusal_logged = float("-inf")
 
     @property
     def connected(self) -> bool:
@@ -89,7 +110,32 @@ class MinecraftBridge:
         self._runner = runner
         self.port = runner.addresses[0][1]  # port 0 oznacza dowolny wolny
         log.info("Most Minecraft: ws://%s:%s%s", HOST, self.port, PATH)
+        if self.public_port:
+            await self._start_public(runner)
         return True
+
+    async def _start_public(self, runner: web.AppRunner) -> None:
+        """Port widoczny z sieci. Gdy się nie uda, port lokalny działa dalej."""
+        try:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_3
+            context.load_cert_chain(self.certificate_file, self.key_file)
+            odcisk = fingerprint(self.certificate_file)
+            await web.TCPSite(
+                runner, "0.0.0.0", self.public_port, ssl_context=context
+            ).start()
+        except (OSError, ValueError):
+            log.exception(
+                "Szyfrowany port mostu %s nie wystartował (certyfikat: %s)",
+                self.public_port,
+                self.certificate_file,
+            )
+            return
+        log.info(
+            "Most Minecraft dla innej maszyny: port %s, odcisk certyfikatu %s",
+            self.public_port,
+            odcisk,
+        )
 
     async def stop(self) -> None:
         socket, self._socket = self._socket, None
@@ -122,6 +168,17 @@ class MinecraftBridge:
             token.strip().encode("utf-8", "replace"), self._token
         )
 
+    def _log_refusal(self) -> None:
+        self._refused += 1
+        now = time.monotonic()
+        if now - self._refusal_logged < REFUSAL_LOG_SECONDS:
+            return
+        log.warning(
+            "Odrzucono połączenie z mostem Minecraft: zły token (razem %s)",
+            self._refused,
+        )
+        self._refusal_logged = now
+
     @staticmethod
     async def _close(socket: web.WebSocketResponse, code: int, reason: bytes) -> None:
         try:
@@ -143,7 +200,7 @@ class MinecraftBridge:
 
     async def _handle(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):
-            log.warning("Odrzucono połączenie z mostem Minecraft: zły token")
+            self._log_refusal()
             raise web.HTTPUnauthorized(text="bad token")
         socket = web.WebSocketResponse(
             heartbeat=HEARTBEAT,

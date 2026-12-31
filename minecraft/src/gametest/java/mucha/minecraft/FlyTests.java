@@ -829,6 +829,50 @@ public final class FlyTests {
         helper.succeed();
     }
 
+    @GameTest(template = ROOM)
+    public static void most_nie_wysyla_tokena_bez_szyfrowania(GameTestHelper helper) {
+        String good = "AB:".repeat(31) + "ab";
+        new BridgeClient(BridgeClient.LOCAL, 1, "", "token", "test").stop();
+        new BridgeClient("203.0.113.5", 1, good, "token", "test").stop();
+        refused(helper, "203.0.113.5", "");
+        refused(helper, "mucha.example", "");
+        refused(helper, "127.0.0.1.example", "");
+        refused(helper, "203.0.113.5", "abcd");
+        refused(helper, "zly adres", good);
+        refused(helper, "", good);
+        helper.succeed();
+    }
+
+    private static void refused(GameTestHelper helper, String address, String certificate) {
+        try {
+            new BridgeClient(address, 1, certificate, "token", "test").stop();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        helper.fail("przyjęto: " + address + " " + certificate);
+    }
+
+    /** Przy szyfrowanym moście z test_moda.py: inny odcisk niż prawdziwy nie może się połączyć. */
+    @GameTest(template = ROOM, timeoutTicks = 10_000_000)
+    public static void most_odrzuca_obcy_certyfikat(GameTestHelper helper) {
+        if (MuchaConfig.certificate().isEmpty()) {
+            helper.succeed();
+            return;
+        }
+        BridgeClient client = new BridgeClient(MuchaConfig.address(), MuchaConfig.port(), "0".repeat(64), MuchaConfig.token(), "obcy");
+        client.start();
+        long deadline = System.nanoTime() + 20_000_000_000L;
+        helper.startSequence().thenWaitUntil(() -> {
+            if (System.nanoTime() > deadline) return;
+            helper.assertTrue(client.problem().contains("inny certyfikat"), "jeszcze nie odrzucił");
+        }).thenExecute(() -> {
+            String problem = client.problem();
+            boolean connected = client.connected();
+            client.stop();
+            helper.assertTrue(problem.contains("inny certyfikat") && !connected, "obcy certyfikat: " + problem);
+        }).thenSucceed();
+    }
+
     /**
      * Prawdziwy most Muchy po drugiej stronie, uruchamia go test_moda.py. Etap zapisany w pliku mówi
      * Pythonowi, co teraz wysłać. Od etapu 5 decyduje już prawdziwy mózg Muchy. Bez zmiennej MUCHA_TEST_PLIK test nic nie sprawdza.

@@ -260,6 +260,10 @@ class MinecraftConfig:
     enabled: bool = False
     port: int = 8766
     token_env: str = "MUCHA_MINECRAFT_TOKEN"
+    # Szyfrowany port dla serwera gry na innej maszynie; 0 = wyłączony
+    public_port: int = 0
+    certificate_file: str = "state/most-certyfikat.pem"
+    key_file: str = "state/most-klucz.pem"
     # "options": sieć wybiera z listy; "neurons": ruch z prawdziwych neuronów muchy
     control: str = "options"
 

@@ -70,7 +70,12 @@ final class MuchaServer {
             return;
         }
         String version = ModList.get().getModFileById(Mucha.ID).versionString();
-        bridge = new BridgeClient(MuchaConfig.port(), token, version);
+        try {
+            bridge = new BridgeClient(MuchaConfig.address(), MuchaConfig.port(), MuchaConfig.certificate(), token, version);
+        } catch (IllegalArgumentException error) {
+            Mucha.LOG.error("{}. Mucha będzie spać, popraw config/mucha-common.toml", error.getMessage());
+            return;
+        }
         bridge.start();
     }
 

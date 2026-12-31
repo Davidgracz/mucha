@@ -361,6 +361,9 @@ class MuchaClient(discord.Client):
                 port=cfg.minecraft.port,
                 token_env=cfg.minecraft.token_env,
                 on_message=self.minecraft_mind.receive,
+                public_port=cfg.minecraft.public_port,
+                certificate_file=cfg.minecraft.certificate_file,
+                key_file=cfg.minecraft.key_file,
             )
 
     def _dashboard_config_snapshot(self) -> dict:

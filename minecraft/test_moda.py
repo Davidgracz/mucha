@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import sys
 import tempfile
 import traceback
@@ -16,10 +17,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE.parent / "tools")]
 
 from mucha.config import load_config
 from mucha.discord_bot import MuchaClient
+from mucha.minecraft_bridge import fingerprint
+import most_certyfikat
 
 DISCORD = SimpleNamespace(id=111111111111111111, display_name="Ktoś z Discorda", bot=False)
 NEURONS = "neurony" in sys.argv[1:]  # druga próba: ruch z prawdziwych neuronów
@@ -38,6 +41,12 @@ def make_client(folder):
     cfg.voice.enabled = cfg.voice.stt_enabled = cfg.web_ui.enabled = False
     cfg.minecraft.enabled = True
     cfg.minecraft.port, cfg.minecraft.token_env = 0, TOKEN_ENV
+    if not NEURONS:  # pierwsza próba idzie przez szyfrowany port, druga przez lokalny
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            cfg.minecraft.public_port = probe.getsockname()[1]
+        cfg.minecraft.certificate_file, cfg.minecraft.key_file, _ = map(
+            str, most_certyfikat.create(folder))
     client = MuchaClient(cfg)
     client.paused = True  # do etapu 5 mózg nie wydaje poleceń
     return client
@@ -131,9 +140,11 @@ async def main():
 async def play(client, file):
     environment = {
         **os.environ,
-        "MUCHA_MINECRAFT_PORT": str(client.minecraft.port),
+        "MUCHA_MINECRAFT_PORT": str(client.minecraft.public_port or client.minecraft.port),
         "MUCHA_TEST_PLIK": str(file),
     }
+    if client.minecraft.public_port:
+        environment["MUCHA_MINECRAFT_CERTIFICATE"] = fingerprint(client.minecraft.certificate_file)
     gradle = [str(HERE / "gradlew.bat")] if os.name == "nt" else ["sh", str(HERE / "gradlew")]
     if NEURONS:
         environment["MUCHA_TEST_NEURONY"] = "1"

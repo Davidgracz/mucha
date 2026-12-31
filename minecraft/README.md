@@ -13,11 +13,23 @@ Wymaga Javy 21 (`JAVA_HOME`). W folderze `minecraft`:
 .\gradlew.bat build
 ```
 
-Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.7.0.jar`, do folderu `mods`.
+Gotowy plik: `build/libs/mucha-neoforge-1.21.1-0.7.1.jar`, do folderu `mods`.
 
 ## Połączenie z Muchą
 
-Mod łączy się tylko z `127.0.0.1`, więc Mucha musi działać na tej samej maszynie z włączonym mostem (główny `README.md`, „Most do Minecrafta"). Token podaje się serwerowi gry w zmiennej `MUCHA_MINECRAFT_TOKEN` albo w `config/mucha-common.toml`. Gracze go nie potrzebują i nie dostają. Port zmienia `MUCHA_MINECRAFT_PORT` albo ten sam plik.
+Mod domyślnie łączy się z Muchą na tej samej maszynie (`127.0.0.1`) z włączonym mostem (główny `README.md`, „Most do Minecrafta"). Token podaje się serwerowi gry w zmiennej `MUCHA_MINECRAFT_TOKEN` albo w `config/mucha-common.toml`. Gracze go nie potrzebują i nie dostają: pliku z tokenem nie wolno dodawać do paczki.
+
+Od 0.7.1 Mucha może działać na innej maszynie niż gra. Wtedy w `config/mucha-common.toml`:
+
+```toml
+[most]
+    address = "ADRES_MUCHY"
+    port = 8767
+    certificate = "ODCISK_CERTYFIKATU"
+    token = "TOKEN"
+```
+
+Port to `public_port` Muchy, a odcisk wypisuje ona przy starcie. Bez odcisku mod nie połączy się z inną maszyną, a przy niezgodnym nie wyśle tokena. Zamiast pliku można użyć zmiennych `MUCHA_MINECRAFT_ADDRESS`, `MUCHA_MINECRAFT_PORT` i `MUCHA_MINECRAFT_CERTIFICATE`. Nowa wersja jest potrzebna tylko serwerowi, gracze mogą zostać przy 0.7.0.
 
 Bez połączenia mucha siada w najbliższym bezpiecznym miejscu i śpi. Mod sam próbuje połączyć się ponownie, najpóźniej co 30 sekund, a po odrzuconym tokenie co minutę.
 
@@ -166,7 +178,7 @@ Mucha uczy się słów z publicznego czatu i może ich użyć na Discordzie. Ka�
 .venv\Scripts\python.exe minecraft\test_moda.py
 ```
 
-Uruchamia serwer testowy z 28 testami w grze i łączy go z całą Muchą, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu sprawdza tryb neuronów: czy podlatuje, ucieka, je z ręki i sama znajduje cukier na ziemi. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
+Uruchamia serwer testowy z 30 testami w grze i łączy go z całą Muchą przez szyfrowany port, bez Discorda i z pustą pamięcią. Z dopiskiem `neurony` na końcu łączy się portem lokalnym i sprawdza tryb neuronów: czy podlatuje, ucieka, je z ręki i sama znajduje cukier na ziemi. Bez Pythona można puścić same testy w grze: `gradlew runGameTestServer`.
 
 `gradlew runGlos` otwiera grę z Simple Voice Chat i sprawdza, czy gracz naprawdę słyszy Muchę. W dzienniku ma być `GŁOS OK`.
 

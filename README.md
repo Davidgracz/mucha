@@ -927,7 +927,21 @@ Domyślnie jest wyłączony. Żeby go włączyć:
 enabled = true
 ```
 
-Most słucha tylko na `127.0.0.1:8766`, więc serwer Minecraft musi działać na tej samej maszynie. Bez tokena (co najmniej 16 znaków) nie wystartuje, a reszta bota działa normalnie. Opis protokołu jest na początku `mucha/minecraft_bridge.py`.
+Most słucha tylko na `127.0.0.1:8766`, czyli dla serwera Minecraft na tej samej maszynie. Bez tokena (co najmniej 16 znaków) nie wystartuje, a reszta bota działa normalnie. Opis protokołu jest na początku `mucha/minecraft_bridge.py`.
+
+### Serwer gry na innej maszynie
+
+Wymaga moda 0.7.1. Mucha otwiera wtedy drugi port, widoczny z sieci: tylko TLS 1.3 i ten sam token. Mod łączy się tylko z Muchą o podanym odcisku certyfikatu, więc nikt nie podstawi się w jej miejsce i nie podejrzy tokena. Port lokalny działa dalej. Połączony może być tylko jeden serwer gry, nowszy zastępuje starszy.
+
+1. Na maszynie Muchy utwórz certyfikat. Skrypt wypisze odcisk, a gotowej pary nie zmienia. Klucza (`state/most-klucz.pem`) nikomu nie dawaj, odcisk nie jest tajny:
+
+```sh
+.venv/bin/python tools/most_certyfikat.py
+```
+
+2. W `config.local.toml` w sekcji `[minecraft]` dodaj `public_port = 8767` i uruchom Muchę ponownie.
+3. Otwórz ten port w zaporze **tylko dla adresu serwera gry**. Token i tak jest wymagany, ale wtedy obcy nie mogą nawet zająć mostu pustymi połączeniami.
+4. Na serwerze gry w `config/mucha-common.toml` wpisz adres, port, odcisk i token (`minecraft/README.md`), a potem uruchom go ponownie.
 
 Mucha uczy się słów także z publicznego czatu w grze. Siłę bodźców z gry ustawiają stałe na początku `mucha/minecraft_mind.py`.
 

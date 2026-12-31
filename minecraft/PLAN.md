@@ -12,7 +12,7 @@ Mucha dostaje ciało w Minecrafcie: małą latającą muchę na serwerze 1.21.1 
 Discord ──► Mucha (Python, mózg) ◄── WebSocket 127.0.0.1 ──► mod na serwerze Minecraft ──► gracze
 ```
 
-- **Mucha i serwer stoją na tym samym VPS.** Łączą się lokalnie na osobnym porcie (domyślnie 8766), zamkniętym dla internetu, z tokenem z `.env`.
+- **Mucha i serwer stały na tym samym VPS** i łączyły się lokalnie na osobnym porcie (domyślnie 8766), zamkniętym dla internetu, z tokenem z `.env`. Od moda 0.7.1 gra może stać na innej maszynie: drugi port, TLS 1.3 i odcisk certyfikatu sprawdzany przez mod.
 - **Mod wysyła, co Mucha czuje, a mózg odsyła, co ma zrobić.** Mod nie podejmuje za nią decyzji.
 - **Serwer nigdy nie czeka na mózg.** Gdy Mucha jest wyłączona, mucha w grze siada i zasypia, a serwer działa normalnie. Mod sam ponawia połączenie.
 - **Gracze też muszą mieć moda**, bo mucha ma własny model (dźwięków jeszcze nie ma).
